@@ -1,11 +1,15 @@
 import React from "react";
-import { Dimensions, StyleSheet, View } from "react-native";
+import { Dimensions, ScrollView, StyleSheet, View } from "react-native";
 import { Text, YStack } from "tamagui";
 import AnchorHtmlText from "@/components/circles/AnchorHtmlText";
 
 const { width, height } = Dimensions.get("window");
 const SLIDE_WIDTH = width - 32;
 const CARD_MAX_HEIGHT = 512;
+// Label (~30px) + label margin (12) + card padding (32) reserves ~74px,
+// leaving ~438px for HTML before the card clips. Scroll within that budget
+// so preserved blank lines stay reachable instead of pushing content out.
+const HTML_SCROLL_MAX_HEIGHT = CARD_MAX_HEIGHT - 74;
 
 type AnchorTextCardProps = {
   text?: string;
@@ -23,7 +27,14 @@ export default function AnchorTextCard({
           <Text style={styles.labelText}>{label}</Text>
         </View>
         {text && (
-          <AnchorHtmlText html={text} contentWidth={SLIDE_WIDTH - 32} />
+          <ScrollView
+            style={styles.htmlScroll}
+            contentContainerStyle={styles.htmlScrollContent}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+          >
+            <AnchorHtmlText html={text} contentWidth={SLIDE_WIDTH - 32} />
+          </ScrollView>
         )}
       </View>
       <YStack
@@ -60,6 +71,13 @@ const styles = StyleSheet.create({
     width: "100%",
     zIndex: 999,
     overflow: "hidden",
+  },
+  htmlScroll: {
+    width: "100%",
+    maxHeight: HTML_SCROLL_MAX_HEIGHT,
+  },
+  htmlScrollContent: {
+    alignItems: "center",
   },
   labelBadge: {
     borderWidth: 1,

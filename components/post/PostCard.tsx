@@ -70,13 +70,13 @@ function getColorFromName(name?: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function AuthorAvatar({ username, avatarUrl }: { username?: string; avatarUrl?: string | null }) {
+function AuthorAvatar({ name, avatarUrl }: { name?: string; avatarUrl?: string | null }) {
   const [failed, setFailed] = useState(false);
   const hasValidUri = avatarUrl && avatarUrl.trim() && !failed;
 
   if (!hasValidUri) {
-    const initials = getInitials(username);
-    const bgColor = getColorFromName(username);
+    const initials = getInitials(name);
+    const bgColor = getColorFromName(name);
     return (
       <XStack
         width={30} height={30} borderRadius={15}
@@ -327,12 +327,22 @@ function PostCardComponent({
                   if (!post.author?.id) return;
                   requireAuth(() => router.push(`/guest?userId=${post.author?.id}`));
                 }}
-                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}
               >
-                <AuthorAvatar username={post.author?.username} avatarUrl={post.author?.avatarUrl} />
+                <AuthorAvatar
+                  name={post.author?.displayName || post.author?.username}
+                  avatarUrl={post.author?.avatarUrl}
+                />
 
-                <Text color={colors.white} fontSize={16} fontWeight="500">
-                  {post.author?.username ?? "user"}
+                <Text
+                  color={colors.white}
+                  fontSize={16}
+                  fontWeight="500"
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  flexShrink={1}
+                >
+                  {post.author?.displayName || post.author?.username || "user"}
                 </Text>
               </TouchableOpacity>
 

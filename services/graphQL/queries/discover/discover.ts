@@ -27,6 +27,7 @@ export const GET_DISCOVER_SEARCH = `
       creators {
         id
         username
+        displayName
         avatarUrl
         bio
         stats {
@@ -50,6 +51,7 @@ export const GET_DISCOVER_SEARCH = `
         author {
           id
           username
+          displayName
           avatarUrl
         }
 
@@ -121,6 +123,7 @@ export const GET_DISCOVER_FEED = `
         author {
           id
           username
+          displayName
           avatarUrl
         }
 

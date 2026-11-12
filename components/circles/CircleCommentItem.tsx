@@ -43,7 +43,7 @@ type ReplyRowProps = {
 };
 
 function authorName(author?: CircleCommentAuthor | null): string {
-  return author?.username || author?.name || "User";
+  return author?.displayName || author?.name || author?.username || "User";
 }
 
 function formatDate(dateString?: string): string {
@@ -110,7 +110,7 @@ function ReplyRow({ reply, mentionMap, onLike, onDelete, isPending, onViewProfil
     >
       <XStack gap="$2" paddingLeft="$4" paddingTop="$2" alignItems="flex-start">
         <Pressable onPress={() => reply.author?.id && onViewProfile(reply.author.id)}>
-          <AvatarCircle uri={reply.author?.avatarUrl} name={reply.author?.username || reply.author?.name} size={24} />
+          <AvatarCircle uri={reply.author?.avatarUrl} name={authorName(reply.author)} size={24} />
         </Pressable>
         <YStack flex={1} gap={1}>
           <XStack gap="$2" alignItems="center">
@@ -216,9 +216,9 @@ export function CircleCommentItem({ comment, circleId, onLike, onDelete, onReply
 
   const mentionMap = useMemo(() => {
     const map: Record<string, string> = {};
-    if (comment.author?.id) map[comment.author.username || comment.author.name || ""] = comment.author.id;
+    if (comment.author?.id && comment.author.username) map[comment.author.username] = comment.author.id;
     for (const r of comment.replies || []) {
-      if (r.author?.id) map[r.author.username || r.author.name || ""] = r.author.id;
+      if (r.author?.id && r.author.username) map[r.author.username] = r.author.id;
     }
     return map;
   }, [comment]);
@@ -231,7 +231,7 @@ export function CircleCommentItem({ comment, circleId, onLike, onDelete, onReply
       <YStack gap="$2" paddingBottom="$2" borderBottomWidth={1} borderBottomColor="#F0F0F0">
         <XStack alignItems="center" gap="$2">
           <Pressable onPress={() => comment.author?.id && goToProfile(comment.author.id)}>
-            <AvatarCircle uri={comment.author?.avatarUrl} name={comment.author?.username || comment.author?.name} size={32} />
+            <AvatarCircle uri={comment.author?.avatarUrl} name={authorName(comment.author)} size={32} />
           </Pressable>
           <YStack gap={2} flex={1}>
             <Pressable onPress={() => comment.author?.id && goToProfile(comment.author.id)}>

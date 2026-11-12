@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type CountdownResult = {
   hours: number;
@@ -9,7 +9,7 @@ type CountdownResult = {
 };
 
 export function useCountdown(expiresAt: string): CountdownResult {
-  const calculateTimeLeft = (): CountdownResult => {
+  const calculateTimeLeft = useCallback((): CountdownResult => {
     if (!expiresAt) {
       return {
         hours: 0,
@@ -47,17 +47,26 @@ export function useCountdown(expiresAt: string): CountdownResult {
       isExpired: false,
       formatted,
     };
-  };
+  }, [expiresAt]);
 
   const [timeLeft, setTimeLeft] = useState<CountdownResult>(calculateTimeLeft);
 
   useEffect(() => {
+    const next = calculateTimeLeft();
+    setTimeLeft(next);
+
+    // Nothing to tick for missing/invalid/past dates. Previously every
+    // countdown card kept a 1s interval alive forever, even after expiry.
+    if (next.isExpired) return;
+
     const timer = setInterval(() => {
-      setTimeLeft(calculateTimeLeft());
+      const updated = calculateTimeLeft();
+      setTimeLeft(updated);
+      if (updated.isExpired) clearInterval(timer);
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [expiresAt]);
+  }, [calculateTimeLeft]);
 
   return timeLeft;
 }

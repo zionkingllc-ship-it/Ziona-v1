@@ -42,7 +42,10 @@ const OtpDigit = forwardRef<TextInput, OtpDigitProps>(
             borderColor: value ? colors.primary : colors.borderColor,
             backgroundColor: colors.borderBackground,
             textAlign: "center",
-            fontFamily: "$body",
+            textAlignVertical: "center",
+            paddingVertical: 0,
+            includeFontPadding: false,
+            fontFamily: "MonaSans_400",
             fontSize: 18,
             color: colors.black,
           }}

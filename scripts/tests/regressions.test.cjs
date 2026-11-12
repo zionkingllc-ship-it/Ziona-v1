@@ -146,12 +146,11 @@ test('media creation supplies the category argument, not just an unused variable
   assert.equal(sent.variables.category, 'chosen');
 });
 
-function uploadHarness() {
-  const transfer = deferred();
+function uploadHarness(draftRef = { current: { type: 'MEDIA', category: { id: 'chosen' }, media: { items: [{ uri: 'file:///video.mp4', type: 'VIDEO' }] } } }) {
+  const transfers = [];
   let published = 0;
-  const draft = { type: 'MEDIA', category: { id: 'chosen' }, media: { items: [{ uri: 'file:///video.mp4', type: 'VIDEO' }] } };
   const load = loader({
-    '@/store/createPostStore': { useCreatePostStore: { getState: () => ({ draft, resetDraft() {} }) } },
+    '@/store/createPostStore': { useCreatePostStore: { getState: () => ({ draft: draftRef.current, resetDraft() { draftRef.current = null; } }) } },
     '@/services/feed/invalidateFeed': { invalidateFeed: async () => {}, movePostToFeedTop() {} },
     '@/utils/uploadEvents': { notifyUploadComplete() {} },
     '@/utils/network/getNetworkModalCopy': { getNetworkModalCopy: () => ({ title: 'Failed', message: 'Failed' }) },
@@ -162,7 +161,7 @@ function uploadHarness() {
     'expo-file-system/legacy': { getInfoAsync: async () => ({ exists: true, size: 1 }) },
     '../mutation/media/mediaUpload': {
       requestUploadSession: async () => ({ mediaId: 'media' }),
-      uploadWithStrategy: () => transfer.promise,
+      uploadWithStrategy: () => { const d = deferred(); transfers.push(d); return d.promise; },
       confirmMediaUpload: async () => ({ mediaUrl: 'url' }),
       waitForMediaProcessing: async () => {},
     },
@@ -171,7 +170,16 @@ function uploadHarness() {
   const store = load('store/uploadStore.ts').useUploadStore;
   const run = load('services/upload/postUploadController.ts').runPostUpload;
   const client = { setQueryData() {}, refetchQueries: async () => {} };
-  return { store, run: () => run(client), transfer, published: () => published };
+  const settle = () => new Promise(setImmediate);
+  return {
+    store,
+    draftRef,
+    run: () => run(client),
+    transfers,
+    get transfer() { return transfers[0]; },
+    published: () => published,
+    settle,
+  };
 }
 
 test('cancelled media never publishes, even after the screen resets its store', async () => {
@@ -192,10 +200,57 @@ test('successful uploads publish once and complete', async () => {
   const h = uploadHarness();
   const operation = h.run();
   await h.run(); // A repeated mount cannot start a duplicate upload.
+  await h.settle();
   h.transfer.resolve();
   await operation;
   assert.equal(h.published(), 1);
   assert.equal(h.store.getState().status, 'completed');
+});
+
+test('a new post supersedes an in-flight upload instead of being dropped', async () => {
+  const draftRef = {
+    current: { type: 'MEDIA', category: { id: 'a' }, media: { items: [{ uri: 'a.mp4', type: 'VIDEO' }] } },
+  };
+  const h = uploadHarness(draftRef);
+
+  const first = h.run(); // Upload for draft A starts.
+  await h.settle();
+  assert.equal(h.transfers.length, 1);
+
+  draftRef.current = { type: 'MEDIA', category: { id: 'b' }, media: { items: [{ uri: 'b.mp4', type: 'VIDEO' }] } };
+  const second = h.run(); // Starting a new post must not be silently dropped.
+  await h.settle();
+  assert.equal(h.transfers.length, 2, 'the new post should start its own upload');
+
+  h.transfers[0].resolve(); // The superseded upload finishes its transfer...
+  await first;
+  assert.equal(h.published(), 0, 'the superseded upload must not publish');
+
+  h.transfers[1].resolve();
+  await second;
+  assert.equal(h.published(), 1, 'the newest post publishes');
+  assert.equal(h.store.getState().status, 'completed');
+});
+
+test('a background upload does not clear a newer draft', async () => {
+  const draftRef = {
+    current: { type: 'MEDIA', category: { id: 'a' }, media: { items: [{ uri: 'a.mp4', type: 'VIDEO' }] } },
+  };
+  const h = uploadHarness(draftRef);
+
+  const operation = h.run();
+  await h.settle();
+
+  // User exits and starts composing a new post while the first upload runs.
+  h.store.getState().setExited(true);
+  const newerDraft = { type: 'MEDIA', category: { id: 'b' }, media: { items: [{ uri: 'b.mp4', type: 'VIDEO' }] } };
+  draftRef.current = newerDraft;
+
+  h.transfer.resolve();
+  await operation;
+
+  assert.equal(draftRef.current, newerDraft, 'the newer draft must survive');
+  assert.equal(h.published(), 1);
 });
 
 test('publication cannot be falsely labelled cancelled after commit begins', () => {

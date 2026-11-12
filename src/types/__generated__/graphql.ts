@@ -758,6 +758,7 @@ export type CirclePostAuthorType = {
   __typename: 'CirclePostAuthorType';
   avatar: Maybe<Scalars['String']['output']>;
   avatarUrl: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   name: Maybe<Scalars['String']['output']>;
   username: Maybe<Scalars['String']['output']>;
@@ -903,6 +904,7 @@ export type CircleType = {
 export type CommentAuthor = {
   __typename: 'CommentAuthor';
   avatarUrl: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   username: Scalars['String']['output'];
 };
@@ -1097,6 +1099,7 @@ export type DiscoverCreatorResult = {
   __typename: 'DiscoverCreatorResult';
   avatarUrl: Maybe<Scalars['String']['output']>;
   bio: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   isFollowing: Scalars['Boolean']['output'];
   stats: Maybe<DiscoverCreatorStats>;
@@ -1188,6 +1191,7 @@ export type FeedPost = {
 export type FeedPostAuthor = {
   __typename: 'FeedPostAuthor';
   avatarUrl: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   username: Scalars['String']['output'];
 };
@@ -1258,6 +1262,7 @@ export type FollowPayload = {
 export type FollowUserType = {
   __typename: 'FollowUserType';
   avatarUrl: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   isFollowing: Scalars['Boolean']['output'];
   username: Scalars['String']['output'];
@@ -1266,6 +1271,7 @@ export type FollowUserType = {
 export type FriendType = {
   __typename: 'FriendType';
   avatarUrl: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   fullName: Scalars['String']['output'];
   id: Scalars['String']['output'];
   username: Scalars['String']['output'];
@@ -3348,6 +3354,7 @@ export type SuggestedCreatorType = {
   __typename: 'SuggestedCreatorType';
   avatarUrl: Maybe<Scalars['String']['output']>;
   bio: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   stats: Maybe<ProfileStatsType>;
   username: Scalars['String']['output'];
@@ -3365,6 +3372,7 @@ export type UpdateUsernamePayload = {
 export type UserMiniType = {
   __typename: 'UserMiniType';
   avatarUrl: Scalars['String']['output'];
+  displayName: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   username: Scalars['String']['output'];
   viewerState: UserMiniViewerState;
@@ -3383,6 +3391,7 @@ export type UserProfileType = {
   bio: Scalars['String']['output'];
   bioLink: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['String']['output'];
+  displayName: Maybe<Scalars['String']['output']>;
   fullName: Scalars['String']['output'];
   hideLikeCount: Scalars['Boolean']['output'];
   id: Scalars['String']['output'];
@@ -3398,6 +3407,7 @@ export type UserSuggestion = {
   __typename: 'UserSuggestion';
   avatarUrl: Maybe<Scalars['String']['output']>;
   bio: Maybe<Scalars['String']['output']>;
+  displayName: Maybe<Scalars['String']['output']>;
   followersCount: Scalars['Int']['output'];
   id: Scalars['String']['output'];
   username: Scalars['String']['output'];
@@ -3421,6 +3431,7 @@ export type UserType = {
   bio: Scalars['String']['output'];
   bioLink: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['String']['output'];
+  displayName: Maybe<Scalars['String']['output']>;
   fullName: Scalars['String']['output'];
   id: Scalars['String']['output'];
   isEarlySupporter: Scalars['Boolean']['output'];

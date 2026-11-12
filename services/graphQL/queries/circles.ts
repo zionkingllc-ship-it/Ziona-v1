@@ -18,6 +18,7 @@ export const GET_ALL_CIRCLES = `
       memberPreviews {
         id
         fullName
+        displayName
         avatarUrl
       }
     }
@@ -51,6 +52,7 @@ export const GET_MY_CIRCLES = `
         bibleText
         bibleReference
         createdAt
+        publishedAt
         expiresAt
       }
     }
@@ -138,6 +140,7 @@ export const GET_CIRCLE_DETAIL = `
         author {
           id
           username
+          displayName
           avatarUrl
         }
       }
@@ -193,6 +196,7 @@ export const GET_CIRCLE_FEED = `
           id
           name
           username
+          displayName
           avatar
           avatarUrl
         }
@@ -215,6 +219,7 @@ export const GET_CIRCLE_FEED_DATA = `
       memberCount
       isJoined
       memberAvatars
+      anchorDates
       activeAnchor {
         id
         title
@@ -227,6 +232,7 @@ export const GET_CIRCLE_FEED_DATA = `
         anchorLikedCount
         mediaUrl
         createdAt
+        publishedAt
         expiresAt
         timeRemaining
         responseCount
@@ -264,10 +270,30 @@ export const GET_CIRCLE_FEED_DATA = `
         content
         anchorType
         anchorImage
+        anchorText
+        anchorVideo
+        anchorThumbnail
+        anchorLikedCount
+        anchorVerse
+        likedImage
+        mediaUrl
         createdAt
+        publishedAt
         expiresAt
         responseCount
         timeRemaining
+        prayedCount
+        type
+        isExpired
+        backgroundColors
+        backgroundImage
+        bibleReference
+        bibleText
+        scripture
+        viewerState {
+          liked
+          prayed
+        }
       }
       posts {
         id
@@ -309,6 +335,7 @@ export const GET_CIRCLE_FEED_DATA = `
           id
           name
           username
+          displayName
           avatar
           avatarUrl
         }
@@ -423,6 +450,7 @@ export const GET_ANCHOR_HISTORY = `
       author {
         id
         username
+        displayName
         avatarUrl
       }
     }
@@ -441,6 +469,7 @@ export const GET_ANCHOR_BY_DATE = `
       anchorVideo
       anchorThumbnail
       anchorLikedCount
+      anchorVerse
       likedImage
       mediaUrl
       createdAt
@@ -521,6 +550,7 @@ export const GET_ANCHOR_RESPONSES = `
       author {
         id
         username
+        displayName
         avatarUrl
       }
     }
@@ -574,6 +604,7 @@ export const GET_ANCHOR = `
       author {
         id
         username
+        displayName
         avatarUrl
       }
     }
@@ -621,6 +652,7 @@ export const GET_CIRCLE_POST = `
         id
         name
         username
+        displayName
         avatar
         avatarUrl
       }

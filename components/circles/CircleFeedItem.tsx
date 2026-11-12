@@ -76,6 +76,7 @@ type CirclePost = {
     id: string;
     name: string;
     username?: string;
+    displayName?: string | null;
     avatar: string;
   };
   anchorReference?: ServerAnchorReference | null;
@@ -205,7 +206,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
         id: post.id,
         postId: post.id,
         circleId: circleId || "",
-        userName: post.user.username || post.user.name,
+        userName: post.user.displayName || post.user.name || post.user.username,
         userAvatar: post.user.avatar,
         postText: post.text || "",
         postImage: post.image || "",
@@ -260,16 +261,22 @@ const CircleFeedItem = memo(function CircleFeedItem({
             <Pressable onPress={(e) => goToProfile(post.user.id, e)}>
               <AvatarWithInitials
                 uri={post.user.avatar}
-                name={post.user.username || post.user.name}
+                name={post.user.displayName || post.user.name || post.user.username}
                 size={36}
                 failedUris={failedAvatarUrls}
                 setFailedUris={setFailedAvatarUrls}
               />
             </Pressable>
-            <XStack gap={6} alignItems="flex-start">
-              <Pressable onPress={(e) => goToProfile(post.user.id, e)}>
-                <Text fontFamily="$body" fontSize={13} fontWeight="600">
-                  {post.user.username || post.user.name}
+            <XStack gap={6} alignItems="flex-start" flexShrink={1}>
+              <Pressable onPress={(e) => goToProfile(post.user.id, e)} style={{ flexShrink: 1 }}>
+                <Text
+                  fontFamily="$body"
+                  fontSize={13}
+                  fontWeight="600"
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {post.user.displayName || post.user.name || post.user.username}
                 </Text>
               </Pressable>
               <Text fontFamily="$body" fontSize={12} color="#888">

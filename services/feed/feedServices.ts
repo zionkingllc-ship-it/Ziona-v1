@@ -5,14 +5,14 @@ query GetForYouFeed($cursor: String, $limit: Int = 20) {
   forYouFeed(cursor: $cursor, limit: $limit) {
     hasMore
     nextCursor
-    emptyState { message suggestions { id username bio followersCount } }
+    emptyState { message suggestions { id username displayName bio followersCount } }
     posts {
       id type caption createdAt shareUrl
       category { slug textPostBg bgColor id label }
       textMessage
       bibleMessage
       scripture { verses { text number } verseEnd verseStart translation book chapter reference }
-      author { id username avatarUrl }
+      author { id username displayName avatarUrl }
       image { items { id url thumbnailUrl type } }
       video { url thumbnailUrl }
       stats { likesCount commentsCount savesCount sharesCount }
@@ -33,7 +33,7 @@ query GetFollowingFeed($cursor: String, $limit: Int = 20) {
       textMessage
       bibleMessage
       scripture { verses { text number } verseEnd verseStart translation book chapter reference }
-      author { id username avatarUrl }
+      author { id username displayName avatarUrl }
       image { items { id url thumbnailUrl type } }
       video { url thumbnailUrl }
       stats { likesCount commentsCount savesCount sharesCount }
@@ -41,7 +41,7 @@ query GetFollowingFeed($cursor: String, $limit: Int = 20) {
     }
     emptyState {
       message
-      suggestions { id username bio followersCount }
+      suggestions { id username displayName bio followersCount }
     }
   }
 }
@@ -55,7 +55,7 @@ export async function fetchForYouFeed({
   posts: any[];
   nextCursor?: string;
   hasMore: boolean;
-  emptyState?: { message: string; suggestions: { id: string; username: string; bio?: string; followersCount: number }[] };
+  emptyState?: { message: string; suggestions: { id: string; username: string; displayName?: string | null; bio?: string; followersCount: number }[] };
 }> {
   try {
     const data = await graphqlRequest(GET_FOR_YOU_FEED, {
@@ -94,7 +94,7 @@ export async function fetchFollowingFeed({
   hasMore: boolean;
   emptyState?: {
     message?: string;
-    suggestions?: { id: string; username: string; bio?: string; followersCount: number }[];
+    suggestions?: { id: string; username: string; displayName?: string | null; bio?: string; followersCount: number }[];
   };
 }> {
   try {

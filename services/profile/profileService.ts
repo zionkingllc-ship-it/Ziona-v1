@@ -46,6 +46,7 @@ mutation UpdateProfile(
       id
       bio
       bioLink
+      displayName
       fullName
       username
       avatarUrl

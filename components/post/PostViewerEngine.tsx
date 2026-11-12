@@ -46,6 +46,7 @@ function PostViewerEngineComponent({
   scrollToPostId,
 }: Props) {
   const flatListRef = useRef<FlatList<FeedItem>>(null);
+  const isDraggingRef = useRef(false);
 
   const [activePostId, setActivePostId] = useState<string | null>(null);
   const [pausedPostId, setPausedPostId] = useState<string | null>(null);
@@ -142,17 +143,19 @@ function PostViewerEngineComponent({
 
   useEffect(() => {
     if (!isScreenFocused) {
+      isDraggingRef.current = false;
       setActivePostId(null);
     }
   }, [isScreenFocused]);
 
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 50,
-    minimumViewTime: 150,
+    minimumViewTime: 0,
   }).current;
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      if (isDraggingRef.current) return;
       if (!viewableItems?.length) {
         setActivePostId(null);
         return;
@@ -216,29 +219,77 @@ function PostViewerEngineComponent({
     [containerHeight],
   );
 
+  // The endless loop repeats the same array, so index 0 and the start of every
+  // repeated copy render the same post. A non-zero offset there still blocks
+  // the native refresh control, which only triggers at contentOffset 0 — so a
+  // user resting on the visually identical "top" of a repeated copy could not
+  // pull to refresh. Move them to the real top; the content does not change.
+  const snapToFeedTopIfLoopStart = useCallback(
+    (offsetY: number) => {
+      if (!onRefresh || !origLength || !containerHeight) return false;
+      const index = Math.round(offsetY / containerHeight);
+      if (index > 0 && index < mergedPosts.length && index % origLength === 0) {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        setActivePostId(mergedPosts[0] ? `${mergedPosts[0].id}-0` : null);
+        setPausedPostId(null);
+        return true;
+      }
+      return false;
+    },
+    [onRefresh, origLength, containerHeight, mergedPosts],
+  );
+
+  const onScrollBeginDrag = useCallback(
+    (e: any) => {
+      isDraggingRef.current = true;
+      // Snap before the drag moves so a downward pull from a repeated copy's
+      // top becomes a real pull-to-refresh instead of walking backwards.
+      const snapped = snapToFeedTopIfLoopStart(e.nativeEvent.contentOffset.y);
+      if (snapped) {
+        isDraggingRef.current = false;
+        return;
+      }
+      if (!snapped) {
+        // Stop the current player immediately while the feed is between pages.
+        setActivePostId(null);
+        setPausedPostId(null);
+      }
+    },
+    [snapToFeedTopIfLoopStart],
+  );
+
   const onMomentumScrollEnd = useCallback((e: any) => {
+    isDraggingRef.current = false;
     if (!origLength) return;
     const offsetY = e.nativeEvent.contentOffset.y;
     const currentIndex = Math.round(offsetY / containerHeight);
+    const snapped = snapToFeedTopIfLoopStart(offsetY);
+
+    if (!snapped && currentIndex >= 0 && currentIndex < mergedPosts.length) {
+      const currentItem = mergedPosts[currentIndex];
+      setActivePostId(currentItem ? `${currentItem.id}-${currentIndex}` : null);
+      setPausedPostId(null);
+    }
 
     if (currentIndex >= origLength * 2) {
-      // Past the end of the middle copy → jump back to middle
-      const target = currentIndex - origLength;
-      if (target >= 0 && target < mergedPosts.length) {
-        flatListRef.current?.scrollToIndex({ index: target, animated: false });
-      }
       // Fetch next page on loop
       if (hasNextPage && !isFetchingNextPage && fetchNextPage) {
         fetchNextPage();
       }
-    } else if (currentIndex < origLength) {
-      // Past the beginning of the middle copy → jump forward to middle
-      const target = currentIndex + origLength;
-      if (target >= 0 && target < mergedPosts.length) {
-        flatListRef.current?.scrollToIndex({ index: target, animated: false });
+      if (!snapped) {
+        // Past the end of the middle copy → jump back to middle
+        const target = currentIndex - origLength;
+        if (target >= 0 && target < mergedPosts.length) {
+          flatListRef.current?.scrollToIndex({ index: target, animated: false });
+          // Update the active item synchronously with the jump. Otherwise the
+          // off-screen copy can keep playing until the next viewability event.
+          const targetItem = mergedPosts[target];
+          setActivePostId(targetItem ? `${targetItem.id}-${target}` : null);
+          setPausedPostId(null);
+        }
       }
     }
-  }, [origLength, containerHeight, hasNextPage, isFetchingNextPage, fetchNextPage, mergedPosts]);
+  }, [origLength, containerHeight, hasNextPage, isFetchingNextPage, fetchNextPage, mergedPosts, snapToFeedTopIfLoopStart]);
 
   const keyExtractor = useCallback((item: FeedItem, index: number) => `${item.id}-${index}`, []);
 
@@ -265,11 +316,18 @@ function PostViewerEngineComponent({
         getItemLayout={getItemLayout}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
+        onScrollBeginDrag={onScrollBeginDrag}
         onMomentumScrollEnd={onMomentumScrollEnd}
         showsVerticalScrollIndicator={false}
         scrollsToTop={false}
         scrollEventThrottle={16}
         removeClippedSubviews={false}
+        // The comments sheet is a Modal rendered inside these cells. On
+        // Android a ScrollView ancestor without this swallows the first tap
+        // (to dismiss the keyboard), so the send button needed two taps and
+        // the keyboard dropped on the first one.
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode="none"
         style={{ backgroundColor: "black" }}
         onScrollToIndexFailed={(info) => {
           flatListRef.current?.scrollToOffset({

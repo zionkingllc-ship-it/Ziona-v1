@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import React, { useCallback, useEffect, useRef, useState, memo } from "react";
-import { ActivityIndicator, StyleSheet } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
@@ -162,6 +162,7 @@ function VideoPostCardComponent({
               style={{ width: "100%", height: "100%" }}
               contentFit="contain"
               nativeControls={false}
+              surfaceType={Platform.OS === "android" ? "textureView" : undefined}
               useExoShutter={false}
               pointerEvents="none"
               onFirstFrameRender={() => {

@@ -12,6 +12,7 @@ import { Text, XStack } from "tamagui";
 interface FollowUserRowProps {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
   bio?: string;
   showFollowButton?: boolean;
@@ -34,6 +35,7 @@ function getColorFromName(name?: string): string {
 export default function FollowUserRow({
   id,
   username,
+  displayName,
   avatarUrl,
   bio,
   showFollowButton = true,
@@ -91,7 +93,8 @@ export default function FollowUserRow({
     });
   };
 
-  const initials = username?.slice(0, 2)?.toUpperCase() || "Ur";
+  const displayLabel = displayName?.trim() || username;
+  const initials = displayLabel?.slice(0, 2)?.toUpperCase() || "Ur";
 
   return (
     <TouchableOpacity style={styles.container} onPress={handlePress} activeOpacity={0.7}>
@@ -103,7 +106,7 @@ export default function FollowUserRow({
             onError={() => setAvatarSource(null)}
           />
         ) : (
-          <View style={[styles.avatarGradient, { backgroundColor: getColorFromName(username) }]}>
+          <View style={[styles.avatarGradient, { backgroundColor: getColorFromName(displayLabel) }]}>
             <Text color="white" fontSize={"$3"} fontWeight="600">
               {initials}
             </Text>
@@ -112,7 +115,7 @@ export default function FollowUserRow({
 
         <View style={styles.info}>
           <Text fontFamily={"$body"} style={styles.username}>
-            @{username}
+            {displayLabel}
           </Text>
           {bio && (
             <Text fontFamily={"$body"} style={styles.bio} numberOfLines={1}>

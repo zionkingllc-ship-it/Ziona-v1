@@ -113,6 +113,7 @@ export default function FollowSuggestions({ onDone, suggestions: preloaded }: Fo
             <FollowUserRow
               id={item.id}
               username={item.username}
+              displayName={item.displayName}
               avatarUrl={item.avatarUrl}
               bio={item.bio}
             />

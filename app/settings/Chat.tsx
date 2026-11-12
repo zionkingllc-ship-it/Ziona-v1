@@ -52,7 +52,7 @@ export default function ChatScreen() {
     listRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
   const user = useAuthStore((s) => s.user);
-  const userName = user?.username || "User";
+  const userName = user?.displayName || user?.fullName || "User";
   const userEmail = user?.email || "";
 
   useEffect(() => {

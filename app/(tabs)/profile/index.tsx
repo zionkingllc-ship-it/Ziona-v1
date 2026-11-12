@@ -242,7 +242,7 @@ export default function ProfileScreen() {
       {/* HEADER */}
       <XStack>
         <Header
-          heading={`@${profile?.username || ""}`}
+          heading={profile?.username ? `@${profile.username}` : "Profile"}
           iconAfter="settings-outline"
           onIconAfterPress={() => router.push("/settings")}
         />
@@ -287,7 +287,7 @@ export default function ProfileScreen() {
             )}
 
             <Text fontFamily={"$body"} fontSize={"$5"} fontWeight="600" numberOfLines={2} ellipsizeMode="tail" style={{ flexShrink: 1 }}>
-              {profile?.fullName || profile?.username || ""}
+              {profile?.displayName || profile?.fullName || profile?.username || ""}
             </Text>
           </YStack>
 

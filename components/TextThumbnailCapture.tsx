@@ -41,6 +41,8 @@ export default function TextThumbnailCapture({
 
     let cancelled = false;
     let attempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let frame: number | null = null;
 
     async function tryCapture() {
       if (cancelled || !viewRef.current || doneRef.current) return;
@@ -54,6 +56,8 @@ export default function TextThumbnailCapture({
           height: size,
         });
 
+        if (cancelled) return;
+
         const blank = await isBlank(uri);
 
         if (!blank) {
@@ -63,7 +67,7 @@ export default function TextThumbnailCapture({
         }
 
         if (attempt < MAX_ATTEMPTS) {
-          setTimeout(tryCapture, RETRY_DELAY);
+          retryTimer = setTimeout(tryCapture, RETRY_DELAY);
         } else {
           console.warn(
             "[TextThumbnailCapture] blank capture after retries, keeping live preview",
@@ -72,21 +76,25 @@ export default function TextThumbnailCapture({
         }
       } catch (e) {
         if (!cancelled && attempt < MAX_ATTEMPTS) {
-          setTimeout(tryCapture, RETRY_DELAY);
+          retryTimer = setTimeout(tryCapture, RETRY_DELAY);
         } else {
           console.warn("[TextThumbnailCapture] capture failed:", e);
         }
       }
     }
 
-    const t = setTimeout(
-      () => requestAnimationFrame(() => setTimeout(tryCapture, 60)),
-      0
-    );
+    const t = setTimeout(() => {
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        retryTimer = setTimeout(tryCapture, 60);
+      });
+    }, 0);
 
     return () => {
       cancelled = true;
       clearTimeout(t);
+      if (retryTimer) clearTimeout(retryTimer);
+      if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [ready, onCaptured, size]);
 

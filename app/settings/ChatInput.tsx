@@ -19,7 +19,7 @@ export default function ChatInputScreen() {
   const [showError, setShowError] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const user = useAuthStore((s) => s.user);
-  const userName = user?.username || "User";
+  const userName = user?.displayName || user?.fullName || "User";
   const userEmail = user?.email || "";
 
   const handleSend = async () => {

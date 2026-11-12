@@ -27,9 +27,27 @@ const LAST_HANDLED_NOTIF_KEY = "lastHandledNotificationId";
 const handledNotificationIds = new Set<string>();
 
 let messaging: any = null;
-try {
-  if (NativeModules.RNFBAppModule) {
-    const { getApp } = require("@react-native-firebase/app");
+let messagingInitAttempted = false;
+
+/**
+ * Lazily initializes Firebase Messaging on first use — never at module import.
+ * RNFB auto-initializes the DEFAULT app natively from google-services files in
+ * EAS builds; in Expo Go (or before native init completes) there is no app yet,
+ * which is expected — not an error. Previous top-level getApp() threw during
+ * import and surfaced as a red ERROR box.
+ */
+function ensureMessaging(): any {
+  if (messaging || messagingInitAttempted) return messaging;
+  messagingInitAttempted = true;
+  try {
+    if (!NativeModules.RNFBAppModule) return null;
+    const { getApp, getApps } = require("@react-native-firebase/app");
+    if (typeof getApps === "function" && getApps().length === 0) {
+      console.warn(
+        "[Notifications] Firebase app not initialized natively — skipping FCM (expected in Expo Go)",
+      );
+      return null;
+    }
     const {
       getMessaging,
       getToken: rnfbGetToken,
@@ -41,9 +59,11 @@ try {
       onTokenRefresh: (handler: (token: string) => void) =>
         rnfbOnTokenRefresh(messagingApi, handler),
     };
+  } catch (error) {
+    console.warn("[Notifications] Firebase Messaging unavailable:", error);
+    messaging = null;
   }
-} catch (error) {
-  console.error("[Notifications] Firebase Messaging initialization failed:", error);
+  return messaging;
 }
 
 Notifications.setNotificationHandler({
@@ -100,14 +120,15 @@ async function requestPermissionsAndRegister(
       }
     }
     try {
-      if (!messaging) {
+      const api = ensureMessaging();
+      if (!api) {
         console.warn(
           "[Notifications] Firebase Messaging unavailable — skipping token registration",
         );
         return;
       }
       if (!isCurrentSession()) return;
-      const fcmToken = await messaging.getToken();
+      const fcmToken = await api.getToken();
       await registerToken(fcmToken);
     } catch (err) {
       console.warn("🔔 Push token registration failed:", err);
@@ -209,7 +230,7 @@ export default function NotificationProvider({
           platform: Platform.OS,
         }),
     );
-    const unsubscribe = messaging?.onTokenRefresh(async (token: string) => {
+    const unsubscribe = ensureMessaging()?.onTokenRefresh(async (token: string) => {
       try {
         await registerToken(token);
       } catch (err) {

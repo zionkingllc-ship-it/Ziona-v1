@@ -114,49 +114,60 @@ export default function CirclesSuggestion() {
 
   async function loadAllData(force = false) {
     if (!force && Date.now() - lastFetchAt.current < 30000) return;
-    try {
-      lastFetchAt.current = Date.now();
-      setLoading(!dataLoadedRef.current);
+    lastFetchAt.current = Date.now();
+    setLoading(!dataLoadedRef.current);
+    setError("");
 
-      const [myResult, allResult] = await Promise.allSettled([
-        fetchMyCircles(),
-        fetchAllCircles(),
-      ]);
+    let myCirclesFailed = false;
+    let allCirclesFailed = false;
 
-      const mappedMine = (myResult.status === "fulfilled" ? myResult.value : [])
-        .map(mapCircle);
-      const mappedAll = (allResult.status === "fulfilled" ? allResult.value : [])
-        .map(mapCircle);
+    const myCirclesRequest = fetchMyCircles()
+      .then((circles) => {
+        const raw = circles || [];
+        setMyCircles(raw.map(mapCircle));
 
-      dataLoadedRef.current = true;
-      setMyCircles(mappedMine);
-      setAllCircles(mappedAll);
-      storage.set(CIRCLES_CACHE_KEY, mappedAll);
+        const anchors = raw
+          .map((circle: any) => {
+            if (!circle?.activeAnchor) return null;
+            const airedAt = circle.activeAnchor.publishedAt ?? circle.activeAnchor.createdAt;
+            if (airedAt) {
+              const ageMs = Date.now() - new Date(airedAt).getTime();
+              if (ageMs > 5 * 24 * 60 * 60 * 1000) return null;
+            }
+            return {
+              ...circle.activeAnchor,
+              circleId: circle.id,
+              circleName: circle.name,
+            };
+          })
+          .filter(Boolean);
 
-      // Extract active anchors from myCircles response
-      const anchors = (myResult.status === "fulfilled" ? myResult.value : [])
-        .map((circle: any) => {
-          if (!circle?.activeAnchor) return null;
-          const createdAt = circle.activeAnchor.createdAt;
-          if (createdAt) {
-            const daysOld = Math.round((Date.now() - new Date(createdAt).getTime()) / (24 * 60 * 60 * 1000));
-            if (daysOld > 5) return null;
-          }
-          return {
-            ...circle.activeAnchor,
-            circleId: circle.id,
-            circleName: circle.name,
-          };
-        })
-        .filter(Boolean);
-      setActiveAnchors(anchors);
-      getViewedStatus(anchors.map((a: any) => a.id)).then(setViewedAnchors).catch(() => {});
-    } catch (err) {
-      console.error("Failed to load circles", err);
+        setActiveAnchors(anchors);
+        getViewedStatus(anchors.map((a: any) => a.id)).then(setViewedAnchors).catch(() => {});
+      })
+      .catch((err) => {
+        myCirclesFailed = true;
+        console.error("Failed to load my circles", err);
+      });
+
+    const allCirclesRequest = fetchAllCircles()
+      .then((circles) => {
+        const mappedAll = (circles || []).map(mapCircle);
+        setAllCircles(mappedAll);
+        storage.set(CIRCLES_CACHE_KEY, mappedAll).catch(() => {});
+      })
+      .catch((err) => {
+        allCirclesFailed = true;
+        console.error("Failed to load all circles", err);
+      });
+
+    await Promise.all([myCirclesRequest, allCirclesRequest]);
+
+    dataLoadedRef.current = true;
+    if (myCirclesFailed && allCirclesFailed) {
       setError("Failed to load circles");
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }
 
   const joinedIds = useMemo(() => new Set(myCircles.map((c) => c.id)), [myCircles]);

@@ -19,7 +19,9 @@ export default function CirclePostHeader({ post }: Props) {
           />
 
           <XStack gap="$2" alignItems="center">
-            <Text fontWeight="600">{post.user.name}</Text>
+            <Text fontWeight="600" numberOfLines={1} ellipsizeMode="tail" flexShrink={1}>
+              {post.user.displayName || post.user.name || post.user.username}
+            </Text>
             <Text fontSize={12} color="#888">
               {post.createdAt}
             </Text>

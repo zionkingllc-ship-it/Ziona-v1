@@ -286,8 +286,8 @@ export const authApi = {
       log("changePassword called");
 
       const response = await api.post("/auth/change-password", {
-        current_password: payload.currentPassword,
-        new_password: payload.newPassword,
+        currentPassword: payload.currentPassword,
+        newPassword: payload.newPassword,
       });
 
       log("changePassword response:", response.data);

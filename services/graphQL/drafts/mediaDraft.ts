@@ -204,7 +204,27 @@ export async function publishMediaPost(
 
   try {
     lifecycle?.beforePublish();
-    const response = await createMediaPost(input);
+
+    // The backend can briefly report the freshly uploaded media as "still
+    // processing" right after upload. Retry with backoff instead of failing
+    // the whole post (mirrors the circle composer).
+    let response: Awaited<ReturnType<typeof createMediaPost>> | undefined;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        response = await createMediaPost(input);
+        break;
+      } catch (err: any) {
+        const message = String(err?.message ?? "").toLowerCase();
+        const stillProcessing =
+          message.includes("still processing") ||
+          (err?.code === "VALIDATION_ERROR" && message.includes("processing"));
+
+        if (!stillProcessing || attempt === 3) throw err;
+
+        lifecycle?.assertActive();
+        await new Promise((r) => setTimeout(r, Math.min(2000 * 2 ** attempt, 8000)));
+      }
+    }
 
     await invalidateFeed(queryClient);
 

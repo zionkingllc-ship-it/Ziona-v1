@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import { Platform } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 
@@ -55,7 +56,7 @@ function getUserFacingError(error: any): string {
     if (error.status === 429) return "Too many attempts. Please wait and try again.";
   }
 
-  return getErrorMessage(error) || "Apple login failed, try again later.";
+  return getAuthErrorMessage(error);
 }
 
 export const useAppleAuth = () => {

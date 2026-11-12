@@ -37,7 +37,9 @@ import SuccessModal from "@/components/ui/modals/successModal";
 import { AppError, getErrorMessage } from "@/utils/error";
 import { useCircleDetail, useCircleMembership } from "@/hooks/useCircles";
 import { useRequireCircleMembership } from "@/hooks/useRequireCircleMembership";
+import { useUserProfile } from "@/hooks/useUserProfile";
 import AnchorHtmlText from "@/components/circles/AnchorHtmlText";
+import { stripMediaFromHtml } from "@/lib/anchorHtmlChunk";
 
 
 const FALLBACK_IMAGE = require("@/assets/images/anchorBgImage.jpg");
@@ -97,9 +99,17 @@ export default function CircleCommentComposer({
   const [posting, setPosting] = useState(false);
   const [failedAvatarUrls, setFailedAvatarUrls] = useState<string[]>([]);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const inputRef = useRef<TextInput>(null);
   const user = useAuthStore((state) => state.user);
-  const userName = user?.username || "You";
-  const userAvatar = user?.avatarUrl || null;
+  const { data: profile } = useUserProfile(user?.id);
+  const userName =
+    profile?.displayName ||
+    profile?.fullName ||
+    user?.displayName ||
+    user?.fullName ||
+    profile?.username ||
+    "You";
+  const userAvatar = profile?.avatarUrl || user?.avatarUrl || null;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { circleId: routeCircleId, fromScreen, mode: routeMode, anchorPreview: routeAnchorPreview, prompt: routePrompt, anchorRefId, source: routeSource, anchorId: routeAnchorId, anchorText: routeAnchorText, bibleReference: routeBibleRef, bibleText: routeBibleTxt } = useLocalSearchParams<{ circleId?: string; fromScreen?: string; mode?: string; anchorPreview?: string; prompt?: string; anchorRefId?: string; source?: string; anchorId?: string; anchorText?: string; bibleReference?: string; bibleText?: string }>();
@@ -140,6 +150,16 @@ export default function CircleCommentComposer({
       prevBlocked.current = false;
     }
   }, [blocked, isAuthenticated, circleId, isJoined, membershipKnown, requireMembership]);
+
+  useEffect(() => {
+    if (!visible || blocked || !membershipKnown) return;
+
+    const timer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, isModal ? 400 : 250);
+
+    return () => clearTimeout(timer);
+  }, [visible, blocked, membershipKnown, isModal]);
 
   const handleClose = useCallback(() => {
     if (isModal && onClose) {
@@ -310,8 +330,22 @@ export default function CircleCommentComposer({
 
   if (!visible && isModal) return null;
 
+  // Match the circle feed preview: text wins, then image, then video.
+  const anchorPreviewText = stripMediaFromHtml(anchorPreview || "").trim();
+  const hasAnchorPreviewText = !!anchorPreviewText
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|&#160;|&#xA0;/gi, " ")
+    .trim();
+  const hasAnchorPreviewImage = !hasAnchorPreviewText && !!anchorImage;
+  const hasAnchorPreviewVideo =
+    !hasAnchorPreviewText && !hasAnchorPreviewImage && !!anchorVideo;
+  const hasAnchorPreview =
+    hasAnchorPreviewText || hasAnchorPreviewImage || hasAnchorPreviewVideo;
+  const safeAreaTop =
+    isModal && Platform.OS === "ios" ? 0 : insets.top + 20;
+
   const renderContent = () => (
-    <View style={{ flex: 1, backgroundColor: "#FFF" }}>
+    <View style={{ flex: 1, backgroundColor: "#FFF", paddingTop: safeAreaTop }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 12, paddingBottom: 20 }}
@@ -337,6 +371,7 @@ export default function CircleCommentComposer({
           <Text fontWeight="600">{userName}</Text>
         </XStack>
 <TextInput
+          ref={inputRef}
           placeholder={
             blocked
               ? isAuthenticated
@@ -358,55 +393,65 @@ export default function CircleCommentComposer({
             borderRadius: 20,
           }}
           multiline
-          autoFocus={!blocked && isModal}
-          onFocus={() => {}}
         />
-        {(anchorPreview?.trim() || anchorImage || anchorVideo) && (
+        {hasAnchorPreview && (
           <Pressable
             onPress={() => {}}
             style={{
               marginTop: 12,
               marginLeft: 30,
-              borderRadius: 12, 
+              borderRadius: 12,
               overflow: "hidden",
-              height: 150,
-              maxHeight: 150,
+              height: 100,
+              maxHeight: 100,
               position: "relative",
               justifyContent: "center",
             }}
           >
-            {anchorPreview.trim() ? (
+            {hasAnchorPreviewText ? (
               <>
                 <Image
-                  source={FALLBACK_IMAGE}
+                  source={
+                    anchorBackgroundImage
+                      ? { uri: anchorBackgroundImage }
+                      : FALLBACK_IMAGE
+                  }
                   style={StyleSheet.absoluteFillObject}
                   resizeMode="cover"
                 />
-                <View style={StyleSheet.absoluteFillObject} backgroundColor="rgba(0,0,0,0.4)" />
+                <View style={StyleSheet.absoluteFillObject} backgroundColor="rgba(0,0,0,0.5)" />
                 <AnchorHtmlText
-                  html={anchorPreview}
+                  html={anchorPreviewText}
                   contentWidth={width - 90}
                   numberOfLines={2}
                   baseStyle={{
                     fontSize: 14,
-                    color: "#FFF",
+                    color: "#F2EDF4",
                     lineHeight: 20,
-                    marginTop: 8,
-                    marginBottom: 8,
                     paddingHorizontal: 12,
                   }}
                 />
               </>
-            ) : anchorImage ? (
+            ) : hasAnchorPreviewImage ? (
               <Image
                 source={{ uri: anchorImage }}
                 style={{ width: "100%", height: "100%" }}
                 resizeMode="cover"
               />
-            ) : anchorVideo ? (
-              <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#211A2A" }}>
-                <Ionicons name="play-circle-outline" size={42} color="#FFF" />
-                <Text style={{ color: "#FFF", fontSize: 13, marginTop: 6 }}>Video anchor</Text>
+            ) : hasAnchorPreviewVideo ? (
+              <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6 }}>
+                <Image
+                  source={
+                    anchorBackgroundImage
+                      ? { uri: anchorBackgroundImage }
+                      : FALLBACK_IMAGE
+                  }
+                  style={StyleSheet.absoluteFillObject}
+                  resizeMode="cover"
+                />
+                <View style={StyleSheet.absoluteFillObject} backgroundColor="rgba(0,0,0,0.55)" />
+                <Ionicons name="videocam" size={24} color="#FFF" />
+                <Text style={{ color: "#FFF", fontSize: 11 }}>Tap to view video</Text>
               </View>
             ) : null}
           </Pressable>
@@ -474,7 +519,7 @@ export default function CircleCommentComposer({
           alignItems: "flex-end", 
           gap: 8,
           backgroundColor: "#FFF",
-          paddingBottom: insets.bottom + (isKeyboardOpen ? 20 : 0) || 8,
+          paddingBottom: isKeyboardOpen ? 8 : Math.max(insets.bottom, 8),
           justifyContent: "space-between",
         }}
       >
@@ -600,7 +645,13 @@ export default function CircleCommentComposer({
 
   return (
     <>
-      {renderContent()}
+      <KeyboardAvoidingView
+        behavior={keyboardBehavior()}
+        keyboardVerticalOffset={0}
+        style={{ flex: 1 }}
+      >
+        {renderContent()}
+      </KeyboardAvoidingView>
       <SuccessModal
         visible={showSuccess}
         onClose={() => setShowSuccess(false)}

@@ -31,7 +31,8 @@ export function useCreateCircleComment() {
         createdAt: new Date().toISOString(),
         author: {
           id: user.id,
-          name: user.username,
+          name: user.displayName || user.fullName || user.username,
+          displayName: user.displayName || user.fullName || user.username,
           username: user.username,
           avatarUrl: user.avatarUrl,
         },
@@ -45,7 +46,8 @@ export function useCreateCircleComment() {
         createdAt: new Date().toISOString(),
         author: {
           id: user.id,
-          name: user.username,
+          name: user.displayName || user.fullName || user.username,
+          displayName: user.displayName || user.fullName || user.username,
           username: user.username,
           avatarUrl: user.avatarUrl,
         },

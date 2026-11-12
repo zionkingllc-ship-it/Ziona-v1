@@ -260,7 +260,7 @@ export default function SettingsScreen() {
               )}
               <YStack>
                 <Text fontFamily="$body" fontWeight="600" fontSize={14}>
-                  {profile?.username || "Ziona User"}
+                  {profile?.displayName || profile?.fullName || "Ziona User"}
                 </Text>
                 <XStack alignItems="center" gap={4}>
                   <Text

@@ -1,7 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/useAuthStore";
 import { authApi } from "@/services/api/authApi";
-import { changePassword as changePasswordMutation } from "@/services/graphQL/mutation/changePassword";
+import {
+  changePassword as changePasswordMutation,
+  requestPasswordChangeOtp as requestPasswordChangeOtpMutation,
+} from "@/services/graphQL/mutation/changePassword";
 /* =========================
    CHANGE PASSWORD
  ========================= */
@@ -12,13 +15,21 @@ export function useChangePassword() {
       currentPassword: string;
       newPassword: string;
       signOutOtherDevices?: boolean;
+      otpCode?: string;
     }) => {
       return await changePasswordMutation(
         payload.currentPassword,
         payload.newPassword,
         payload.signOutOtherDevices ?? true,
+        payload.otpCode,
       );
     },
+  });
+}
+
+export function useRequestPasswordChangeOtp() {
+  return useMutation({
+    mutationFn: requestPasswordChangeOtpMutation,
   });
 }
 

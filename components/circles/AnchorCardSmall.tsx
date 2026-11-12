@@ -1,15 +1,17 @@
 import AnchorHtmlText from "@/components/circles/AnchorHtmlText";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useMemo, useState } from "react";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import colors from "@/constants/colors";
 import { useCountdown } from "@/hooks/useCountdown";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { getAnchorKind, getAnchorPreviewImage } from "@/utils/circles/anchorMedia";
 import { markAnchorViewed } from "@/utils/viewedAnchors";
 
 const FALLBACK_IMAGE = require("@/assets/images/anchorBgImage.jpg");
+const PREVIEW_IGNORED_TAGS = ["img", "video", "iframe"];
 
 type AnchorCardSmallProps = {
   anchor: {
@@ -20,6 +22,7 @@ type AnchorCardSmallProps = {
     anchorVideo?: string;
     anchorThumbnail?: string;
     anchorText?: string;
+    anchorImageText?: string;
     content?: string;
     mediaUrl?: string;
     backgroundColors?: [string, string];
@@ -41,9 +44,18 @@ const AnchorCardSmall = memo(function AnchorCardSmall({ anchor, circleId, circle
     "Please login to view this anchor",
   );
   const [imageError, setImageError] = useState(false);
-  const anchorType = anchor.anchorType || anchor.type || "text";
+  const anchorType = getAnchorKind(anchor);
   const hasExpiry = !!anchor.expiresAt;
   const { formatted, isExpired } = useCountdown(anchor.expiresAt || "");
+  const previewUri = useMemo(() => getAnchorPreviewImage(anchor), [anchor]);
+  const previewSource = useMemo(
+    () => (previewUri ? { uri: previewUri } : null),
+    [previewUri],
+  );
+
+  useEffect(() => {
+    setImageError(false);
+  }, [previewUri]);
 
   const handlePress = () => {
     requireAuth(() => {
@@ -72,39 +84,41 @@ const AnchorCardSmall = memo(function AnchorCardSmall({ anchor, circleId, circle
     });
   };
 
-  const mediaSource = anchor.mediaUrl || anchor.anchorThumbnail || anchor.anchorImage;
+  const renderTextOverlay = () => (
+    <>
+      <View style={StyleSheet.absoluteFill}>
+        <View style={styles.darkOverlay} />
+      </View>
+      <AnchorHtmlText
+        html={
+          anchor.anchorText ||
+          anchor.anchorImageText ||
+          anchor.content ||
+          anchor.bibleText ||
+          ""
+        }
+        contentWidth={CARD_WIDTH - 16}
+        ignoredDomTags={PREVIEW_IGNORED_TAGS}
+      />
+    </>
+  );
 
   const renderContent = () => {
     switch (anchorType) {
       case "image":
-        return mediaSource ? (
-              <Image source={{ uri: mediaSource }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : null;
+        return null;
+      case "image_text":
+        return renderTextOverlay();
       case "video":
         return (
-          <>
-            {mediaSource ? (
-          <Image source={{ uri: mediaSource }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : null}
-            <View style={StyleSheet.absoluteFill}>
-              <View style={styles.playOverlay}>
-                <Ionicons name="play-circle" size={22} color="#FFF" />
-              </View>
+          <View style={StyleSheet.absoluteFill}>
+            <View style={styles.playOverlay}>
+              <Ionicons name="play-circle" size={22} color="#FFF" />
             </View>
-          </>
+          </View>
         );
       default:
-        return (
-          <>
-            <View style={StyleSheet.absoluteFill}>
-              <View style={styles.darkOverlay} />
-            </View>
-            <AnchorHtmlText
-              html={anchor.anchorText || anchor.content || anchor.bibleText || ""}
-              contentWidth={CARD_WIDTH - 16}
-            />
-          </>
-        );
+        return renderTextOverlay();
     }
   };
 
@@ -115,11 +129,14 @@ const AnchorCardSmall = memo(function AnchorCardSmall({ anchor, circleId, circle
         style={StyleSheet.absoluteFill}
         contentFit="cover"
       />
-      {!imageError && anchor.backgroundImage && (
+      {!imageError && previewSource && (
         <Image
-          source={{ uri: anchor.backgroundImage }}
+          source={previewSource}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+          recyclingKey={anchor.id}
           onError={() => setImageError(true)}
         />
       )}

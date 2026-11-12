@@ -168,7 +168,7 @@ export default function GuestProfileContent({ userId, onBack }: Props) {
       style={{ flex: 1, backgroundColor: colors.white }}
       edges={["top", "left", "right"]}
     >
-      <Header heading={`@${profile?.username || ""}`} onBackPress={handleBack} />
+      <Header heading={profile?.username ? `@${profile.username}` : "Profile"} onBackPress={handleBack} />
 
       <YStack width={"100%"} padding={20}>
         <XStack width={"100%"} justifyContent="space-between" alignItems="flex-start">
@@ -197,7 +197,7 @@ export default function GuestProfileContent({ userId, onBack }: Props) {
             )}
 
             <Text fontFamily={"$body"} fontSize={"$5"} fontWeight="600" marginTop={10} numberOfLines={2} ellipsizeMode="tail" style={{ flexShrink: 1 }}>
-              {profile?.fullName || profile?.username || ""}
+              {profile?.displayName || profile?.fullName || profile?.username || ""}
             </Text>
           </YStack>
 

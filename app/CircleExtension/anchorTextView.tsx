@@ -154,11 +154,13 @@ export default function AnchorTextView() {
 
     const qs = new URLSearchParams({
       action,
-      text: anchorText || "",
+      text: anchorText || bibleText || bibleReference || "",
       anchorRefId: tempId,
       fromScreen: "circleFeed",
       anchorType: anchorImage ? "image" : "text",
       anchorImage: anchorImage || "",
+      bibleReference: bibleReference || "",
+      bibleText: bibleText || "",
       anchorColors: colors || "",
       ...(circleId ? { circleId } : {}),
       source: "suggestion",

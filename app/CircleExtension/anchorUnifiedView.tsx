@@ -112,6 +112,7 @@ export default function AnchorUnifiedView() {
     anchorImage?: string;
     image?: string;
     video?: string;
+    backgroundImage?: string;
     expired?: string;
     likedCount?: string;
     viewerLiked?: string;
@@ -123,6 +124,7 @@ export default function AnchorUnifiedView() {
   const bibleText = params.bibleText;
   const video = params.video;
   const anchorImage = params.anchorImage || params.image;
+  const backgroundImage = params.backgroundImage;
   const colors = params.colors;
   const expiresAt = params.expiresAt;
   const circleId = params.circleId;
@@ -139,6 +141,8 @@ export default function AnchorUnifiedView() {
   const resolvedVideo = video || anchorData?.anchorVideo || undefined;
   const resolvedImage =
     anchorImage || anchorData?.anchorImage || anchorData?.mediaUrl || undefined;
+  const resolvedBackgroundImage =
+    backgroundImage || anchorData?.backgroundImage || undefined;
   const resolvedColors =
     colors || anchorData?.backgroundColors?.join(",") || undefined;
   const resolvedExpiresAt = expiresAt || anchorData?.expiresAt || undefined;
@@ -216,16 +220,22 @@ export default function AnchorUnifiedView() {
       anchorImage: resolvedImage || undefined,
       anchorVideo: resolvedVideo || undefined,
       backgroundColors: resolvedColors || undefined,
+      backgroundImage: resolvedBackgroundImage || undefined,
     });
     await saveAnchorText(tempId, resolvedText || "");
 
     const qs = new URLSearchParams({
       action,
-      text: anchorText || "",
+      text: anchorText || resolvedBibleText || resolvedBibleReference || "",
       anchorRefId: tempId,
       fromScreen: "circleFeed",
-      anchorType: resolvedImage ? "image" : "text",
+      anchorType: resolvedVideo ? "video" : resolvedImage ? "image" : "text",
       anchorImage: resolvedImage || "",
+      video: resolvedVideo || "",
+      anchorVideo: resolvedVideo || "",
+      bibleReference: resolvedBibleReference || "",
+      bibleText: resolvedBibleText || "",
+      anchorBackgroundImage: resolvedBackgroundImage || "",
       anchorColors: resolvedColors || "",
       ...(circleId ? { circleId } : {}),
       source: "suggestion",

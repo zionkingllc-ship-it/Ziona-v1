@@ -8,6 +8,7 @@ export type User = {
   avatarUrl?: string
   role: UserRole
   createdAt: string
+  displayName?: string
   fullName?: string
 }
 

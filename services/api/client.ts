@@ -53,8 +53,9 @@ api.interceptors.response.use(
       }
       await getAuthStore().getState().clearSession();
     }
+    const responseData = error.response?.data;
     throw error.response
-      ? new AppError(error.response.data?.message || "Request failed", { status: error.response.status })
-      : new AppError(error.message || "Network error", { retryable: true });
+      ? new AppError(responseData?.error?.message || responseData?.message || "Request failed", { status: error.response.status, code: responseData?.errorCode || responseData?.error?.code || responseData?.code })
+      : new AppError(error.message || "Network error", { retryable: true, code: error.code === "ECONNABORTED" || error.code === "ETIMEDOUT" ? "TIMEOUT" : "NETWORK_ERROR" });
   },
 );

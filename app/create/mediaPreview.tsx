@@ -132,6 +132,12 @@ export default function CreateMediaPreviewScreen() {
   const currentUser = useAuthStore((s) => s.user);
   const { data: profile } = useUserProfile(currentUser?.id);
   const avatarUrl = profile?.avatarUrl ?? currentUser?.avatarUrl;
+  const displayName =
+    profile?.displayName ||
+    profile?.fullName ||
+    currentUser?.displayName ||
+    currentUser?.fullName ||
+    profile?.username;
 
   const [modalVisible, setModalVisible] = useState(false);
   const [modalType, setModalType] = useState<
@@ -278,10 +284,10 @@ export default function CreateMediaPreviewScreen() {
           )}
 
           <XStack gap={10} alignItems="center">
-            <AuthorAvatar username={currentUser?.username} avatarUrl={avatarUrl} />
+            <AuthorAvatar username={displayName} avatarUrl={avatarUrl} />
             <YStack flex={1}>
               <Text color="white" fontFamily="$body" fontSize={13} fontWeight="600">
-                {currentUser?.username || "User"}
+                {displayName || "User"}
               </Text>
               {caption ? (
                 <Text

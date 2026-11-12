@@ -12,6 +12,7 @@ import { useUnreadCount } from "@/hooks/useNotifications";
 import { FeedItem, FeedPost } from "@/types/feedTypes";
 import { normalizePost } from "@/utils/feed/normalizePost";
 import { getNetworkModalCopy } from "@/utils/network/getNetworkModalCopy";
+import { FEED_AUTO_REFRESH_MS, refreshFeed } from "@/services/feed/refreshFeed";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
@@ -38,6 +39,9 @@ import { usePostActionsStore } from "@/store/usePostActionStore";
 import { onAppEvent } from "@/src/data/eventBus";
 import { useAppTrackingTransparency } from "@/hooks/useAppTrackingTransparency";
 
+/** For You is rebuilt from scratch only after the app has been away this long. */
+const FRESH_FOR_YOU_AFTER_MS = 5 * 60 * 1000;
+
 export default function Feed() {
   const tabBarHeight = useBottomTabBarHeight();
   const flatListRef = useRef<FlatList<FeedPost>>(null);
@@ -59,6 +63,27 @@ export default function Feed() {
   const followingQuery = useFollowingFeed();
   const query = feedType === "forYou" ? forYouQuery : followingQuery;
   const isFocused = useIsFocused();
+
+  // Latest query snapshot for focus/foreground refresh checks without making
+  // those effects re-run every time data changes.
+  const queryRef = useRef(query);
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
+
+  // When the app was last active, to decide whether returning after a long
+  // absence should rebuild the For You feed.
+  const backgroundedAtRef = useRef<number | null>(null);
+
+  const refreshIfStale = useCallback(() => {
+    // For You reloads only on pull-to-refresh, a 5+ minute background, or a
+    // cold start, so switching tabs keeps the same line-up and position.
+    if (feedType === "forYou") return;
+    const current = queryRef.current;
+    if (!current.data || current.isFetching) return;
+    if (Date.now() - current.dataUpdatedAt < FEED_AUTO_REFRESH_MS) return;
+    void refreshFeed(queryClient, feedType).catch(() => {});
+  }, [feedType, queryClient]);
 
   /* -------- APP TRACKING TRANSPARENCY --------
    * Prompted once the user has actually seen feed content, not on first
@@ -98,10 +123,18 @@ export default function Feed() {
   const onRefreshFeed = useCallback(async () => {
     setRefreshingFeed(true);
     try {
+      // For You: the backend returns a different line-up on every cursor-less
+      // load, so resetQueries drops every cached page and fetches one fresh
+      // first page instead of re-downloading each page the user scrolled
+      // through. Following keeps the manual page-1 swap of refreshFeed.
+      if (feedType === "forYou") {
+        await queryClient.resetQueries({ queryKey: ["forYouFeed"] });
+      } else {
+        await refreshFeed(queryClient, feedType);
+      }
       setPromotedCirclesInitialized(false);
       setPromotedCirclesPool([]);
-      const key = feedType === "forYou" ? "forYouFeed" : "followingFeed";
-      await queryClient.refetchQueries({ queryKey: [key] });
+      setScrollToTopSignal((prev) => prev + 1);
     } catch (err) {
       console.error("Feed refresh failed:", err);
     } finally {
@@ -111,22 +144,49 @@ export default function Feed() {
 
   useFocusEffect(
     useCallback(() => {
+      refreshIfStale();
       return () => {
         setActivePostId(null);
         setPausedPostId(null);
       };
-    }, []),
+    }, [refreshIfStale]),
   );
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         setActivePostId(null);
+        if (!backgroundedAtRef.current) {
+          backgroundedAtRef.current = Date.now();
+        }
+        return;
       }
+
+      const awayForMs = backgroundedAtRef.current
+        ? Date.now() - backgroundedAtRef.current
+        : 0;
+      backgroundedAtRef.current = null;
+
+      // A 5+ minute absence means a fresh For You line-up: reset the cache so
+      // a single fresh first page loads, then scroll to the top. Shorter
+      // absences (e.g. replying to a message) keep the user's place.
+      if (feedType === "forYou" && awayForMs >= FRESH_FOR_YOU_AFTER_MS) {
+        queryClient
+          .resetQueries({ queryKey: ["forYouFeed"] })
+          .then(() => {
+            setPromotedCirclesInitialized(false);
+            setPromotedCirclesPool([]);
+            setScrollToTopSignal((prev) => prev + 1);
+          })
+          .catch(() => {});
+        return;
+      }
+
+      refreshIfStale();
     });
 
     return () => sub.remove();
-  }, []);
+  }, [feedType, queryClient, refreshIfStale]);
 
   useEffect(() => {
     if (!query.isError) return;
@@ -240,7 +300,7 @@ export default function Feed() {
             members: Array.isArray(circle.memberPreviews)
               ? circle.memberPreviews.map((member: any) => ({
                   id: member?.id ?? "",
-                  name: member?.fullName ?? member?.username ?? "",
+                  name: member?.displayName ?? member?.fullName ?? member?.username ?? "",
                   avatarUrl: member?.avatarUrl ?? "",
                 }))
               : (Array.isArray(circle.avatars) ? circle.avatars : []).map((avatar: any) => ({
@@ -383,7 +443,7 @@ export default function Feed() {
         buttonText="Try again"
         onButtonPress={() => {
           setModalVisible(false);
-          query.refetch();
+          void refreshFeed(queryClient, feedType).catch(() => {});
         }}
       />
     </View></SafeAreaView>

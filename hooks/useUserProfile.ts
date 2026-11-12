@@ -8,6 +8,7 @@ query GetUserProfile($userId: String!) {
   userProfile(userId: $userId) {
     id
     username
+    displayName
     fullName
     bio
     bioLink

@@ -9,6 +9,7 @@ import { useRequireAuth } from "@/hooks/useRequireAuth";
 import GuestProfileContent from "@/components/profile/GuestProfileContent";
 import MentionText from "./MentionText";
 import { MentionSuggestions } from "./MentionSuggestions";
+import CommentInputBar from "./CommentInputBar";
 import { Heart } from "@tamagui/lucide-icons";
 import { Ionicons } from "@expo/vector-icons";
 import { Comment, deleteComment as deleteCommentService } from "@/services/graphQL/mutation/actions/comments";
@@ -28,7 +29,7 @@ import {
   FlatList,
   InteractionManager,
   Keyboard,
-  LayoutChangeEvent,
+  Platform,
   Pressable,
   TextInput,
   TouchableOpacity,
@@ -37,6 +38,7 @@ import {
 import { Image, Text, View, XStack, YStack } from "tamagui";
 
 const { height } = Dimensions.get("window");
+const IS_IOS = Platform.OS === "ios";
 const likeIconActive = require("@/assets/images/likeIcon2.png");
 
 type Props = {
@@ -55,6 +57,7 @@ interface MentionUser {
 interface ReplyState {
   commentId: string | null;
   username: string | null;
+  displayName: string | null;
 }
 
 type MenuTarget =
@@ -65,17 +68,39 @@ type MenuTarget =
 export function CommentsSheet({ visible, onClose, postId }: Props) {
   const { requireAuth, AuthModal } = useRequireAuth();
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
+  const inputRef = useRef<TextInput>(null);
+  // iOS only: the send tap can blur the field, so any blur during the send
+  // window is immediately undone, and a dropped keyboard is re-opened after
+  // the hide animation. Android needs neither: keeping the IME up there is a
+  // tap-delivery problem, handled by keyboardShouldPersistTaps on the list
+  // that hosts this Modal (PostViewerEngine), not by focus juggling.
+  const keepFocusOnBlur = useRef(false);
+  const wantFocusAfterHide = useRef(false);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // isPending only flips on the next render, so a fast double tap could post
+  // twice before the button disables. This ref closes that window.
+  const sendLock = useRef(false);
+  const disarmFocusGuard = useCallback(() => {
+    keepFocusOnBlur.current = false;
+    wantFocusAfterHide.current = false;
+    if (focusTimer.current) {
+      clearTimeout(focusTimer.current);
+      focusTimer.current = null;
+    }
+  }, []);
   const goToProfile = useCallback((userId: string) => {
+    // Deliberate handoff: an overlay is about to cover the sheet.
+    disarmFocusGuard();
+    inputRef.current?.blur();
     requireAuth(() => setViewingUserId(userId));
-  }, [requireAuth]);
+  }, [requireAuth, disarmFocusGuard]);
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
-  const [bottomHeight, setBottomHeight] = useState(10);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
   const [failedAvatarUrls, setFailedAvatarUrls] = useState<string[]>([]);
   const [mentionSearch, setMentionSearch] = useState<string | null>(null);
-  const [replyingTo, setReplyingTo] = useState<ReplyState>({ commentId: null, username: null });
+  const [replyingTo, setReplyingTo] = useState<ReplyState>({ commentId: null, username: null, displayName: null });
   const [menuTarget, setMenuTarget] = useState<MenuTarget>(null);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [reasonsVisible, setReasonsVisible] = useState(false);
@@ -87,25 +112,43 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
 
   const queryClient = useQueryClient();
 
-  const inputRef = useRef<TextInput>(null);
-
   useEffect(() => {
-    const showEvents = [
-      Keyboard.addListener("keyboardDidShow", (event) => {
-        setKeyboardHeight(event.endCoordinates.height);
-      }),
-      Keyboard.addListener("keyboardWillShow", (event) => {
-        setKeyboardHeight(event.endCoordinates.height);
-      }),
-    ];
-    const hideEvents = [
-      Keyboard.addListener("keyboardDidHide", () => setKeyboardHeight(0)),
-      Keyboard.addListener("keyboardWillHide", () => setKeyboardHeight(0)),
-    ];
+    const didShow = Keyboard.addListener("keyboardDidShow", (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    // iOS reports the keyboard before it animates, so the footer can follow
+    // it instead of jumping when the animation ends.
+    const willShow = IS_IOS
+      ? Keyboard.addListener("keyboardWillShow", (event) => {
+          setKeyboardHeight(event.endCoordinates.height);
+        })
+      : null;
+
+    const didHide = Keyboard.addListener("keyboardDidHide", () => {
+      // iOS ignores focus() while the hide animation runs, so re-open once the
+      // keyboard is actually gone. Android never dismisses on send once the
+      // host list persists taps, so there is nothing to undo there.
+      if (IS_IOS && wantFocusAfterHide.current) {
+        wantFocusAfterHide.current = false;
+        // Keep the footer padding for the moment the IME is away, otherwise
+        // the sheet visibly drops and pops back up. The 600ms send timer
+        // clears it if the keyboard does not return.
+        inputRef.current?.focus();
+        return;
+      }
+      setKeyboardHeight(0);
+    });
+
+    const willHide = IS_IOS
+      ? Keyboard.addListener("keyboardWillHide", () => {
+          if (!wantFocusAfterHide.current) setKeyboardHeight(0);
+        })
+      : null;
 
     return () => {
-      showEvents.forEach((subscription) => subscription.remove());
-      hideEvents.forEach((subscription) => subscription.remove());
+      [didShow, willShow, didHide, willHide].forEach((subscription) =>
+        subscription?.remove(),
+      );
     };
   }, []);
 
@@ -184,7 +227,7 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
     });
   }, [inputValue]);
 
-  const toggleLike = (commentId: string, isLiked?: boolean) => {
+  const toggleLike = useCallback((commentId: string, isLiked?: boolean) => {
     if (toggleLikeMutation.isPending) return;
     let liked = isLiked;
     if (liked === undefined) {
@@ -192,9 +235,9 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
       liked = comment?.viewerState?.liked ?? false;
     }
     toggleLikeMutation.mutate({ commentId, isLiked: !!liked });
-  };
+  }, [comments, toggleLikeMutation]);
 
-  const toggleReplyLike = (commentId: string, replyId: string, isLiked?: boolean) => {
+  const toggleReplyLike = useCallback((commentId: string, replyId: string, isLiked?: boolean) => {
     if (replyLikeMutation.isPending) return;
     let liked = isLiked;
     if (liked === undefined) {
@@ -203,55 +246,94 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
       liked = reply?.viewerState?.liked ?? false;
     }
     replyLikeMutation.mutate({ postId, commentId, replyId, isLiked: !!liked });
-  };
+  }, [comments, postId, replyLikeMutation]);
 
-  const startReply = (commentId: string, username: string) => {
-    setReplyingTo({ commentId, username });
+  const startReply = useCallback((commentId: string, username: string, displayName: string) => {
+    setReplyingTo({ commentId, username, displayName });
     setInputValue(`@${username} `);
     inputRef.current?.focus();
-  };
+  }, []);
 
-  const cancelReply = () => {
-    setReplyingTo({ commentId: null, username: null });
+  const cancelReply = useCallback(() => {
+    setReplyingTo({ commentId: null, username: null, displayName: null });
     setInputValue("");
-  };
+  }, []);
+
+  const handleInputFocus = useCallback(() => {
+    setIsFocused(true);
+  }, []);
+  useEffect(() => () => disarmFocusGuard(), [disarmFocusGuard]);
+  const handleInputBlur = useCallback(() => {
+    // Only the iOS send flow yanks focus back. Taps anywhere else (list,
+    // footer background, overlays) dismiss the keyboard normally. Android
+    // recovers from a dropped IME in the keyboardDidHide listener instead,
+    // because refocusing here fights the IME.
+    if (IS_IOS && keepFocusOnBlur.current) {
+      inputRef.current?.focus();
+      return;
+    }
+    setIsFocused(false);
+  }, []);
 
   const addComment = useCallback(() => {
     const text = inputValue.trim();
-    if (!text) return;
+    if (!text || sendLock.current) return;
+    sendLock.current = true;
 
-    inputRef.current?.blur();
-    Keyboard.dismiss();
-
+    // Keep keyboard up: never blur/dismiss on send.
+    // iOS: re-assert focus across the paint and keyboard-transition windows.
+    // Android: leave focus alone; the host list keeps the tap from dismissing
+    // the IME, and forcing focus there fights it.
     const parentId = replyingTo.commentId;
     const prevReplying = { ...replyingTo };
+    if (IS_IOS) {
+      keepFocusOnBlur.current = true;
+      wantFocusAfterHide.current = true;
+      inputRef.current?.focus();
+    }
     setInputValue("");
-    setReplyingTo({ commentId: null, username: null });
+    setReplyingTo({ commentId: null, username: null, displayName: null });
     setMentionSearch(null);
+    if (IS_IOS) {
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+      });
+    }
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => {
+      const keyboardVisible = Keyboard.isVisible();
+      disarmFocusGuard();
+      if (!keyboardVisible) setKeyboardHeight(0);
+    }, 600);
 
     createCommentMutation.mutate(
       { postId, text, parentCommentId: parentId || undefined },
       {
-        onSuccess: (res) => {
-          console.log("[CommentsSheet] createComment success", res);
+        onSuccess: () => {
+          if (IS_IOS) inputRef.current?.focus();
         },
         onError: (err: any) => {
           console.log("[CommentsSheet] createComment error", err?.message, err);
           setInputValue(text);
           setReplyingTo(prevReplying);
-          requestAnimationFrame(() => {
+          if (IS_IOS) {
+            requestAnimationFrame(() => {
+              inputRef.current?.focus();
+            });
+          }
+        },
+        onSettled: () => {
+          sendLock.current = false;
+          if (IS_IOS) {
             inputRef.current?.focus();
-          });
+            disarmFocusGuard();
+          }
         },
       },
     );
-  }, [inputValue, replyingTo, postId, createCommentMutation]);
+  }, [inputValue, replyingTo, postId, createCommentMutation, disarmFocusGuard]);
 
-  const onBottomLayout = (e: LayoutChangeEvent) => {
-    setBottomHeight(e.nativeEvent.layout.height);
-  };
-
-  const toggleReplies = (commentId: string) => {
+  const toggleReplies = useCallback((commentId: string) => {
     setExpandedReplies((prev) => {
       const newSet = new Set(prev);
       if (newSet.has(commentId)) {
@@ -261,11 +343,45 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
       }
       return newSet;
     });
-  };
+  }, []);
 
-  const openMenu = (target: MenuTarget) => {
+  const openMenu = useCallback((target: MenuTarget) => {
+    // Deliberate handoff: the options menu is about to cover the sheet.
+    disarmFocusGuard();
+    inputRef.current?.blur();
     requireAuth(() => setMenuTarget(target));
-  };
+  }, [requireAuth, disarmFocusGuard]);
+
+  const renderCommentItem = useCallback(({ item }: { item: Comment }) => (
+    <MemoCommentItem
+      comment={item}
+      mentionMap={mentionMap}
+      expandedComments={expandedComments}
+      setExpandedComments={setExpandedComments}
+      expandedReplies={expandedReplies}
+      toggleReplies={toggleReplies}
+      failedAvatarUrls={failedAvatarUrls}
+      setFailedAvatarUrls={setFailedAvatarUrls}
+      toggleLike={toggleLike}
+      toggleReplyLike={toggleReplyLike}
+      startReply={startReply}
+      likeDisabled={toggleLikeMutation.isPending}
+      onViewProfile={goToProfile}
+      onOpenMenu={openMenu}
+    />
+  ), [
+    mentionMap,
+    expandedComments,
+    expandedReplies,
+    toggleReplies,
+    failedAvatarUrls,
+    toggleLike,
+    toggleReplyLike,
+    startReply,
+    toggleLikeMutation.isPending,
+    goToProfile,
+    openMenu,
+  ]);
 
   const handleDelete = () => {
     if (!deleteTarget) return;
@@ -290,10 +406,16 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
       });
   };
 
+  const handleClose = useCallback(() => {
+    // Closing on purpose: do not let a pending send window resurrect the
+    // keyboard as the sheet goes away.
+    disarmFocusGuard();
+    onClose();
+  }, [onClose, disarmFocusGuard]);
+
   return (
-    <BaseModal visible={visible} onClose={onClose} alignBottom>
+    <BaseModal visible={visible} onClose={handleClose} alignBottom>
       <View
-        onTouchStart={(event) => event.stopPropagation()}
         style={{
           height: height * 0.7,
           backgroundColor: "white",
@@ -304,115 +426,54 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
           elevation: 100000,
         }}
       >
-        <View style={{ flex: 1 }}>
-          <YStack padding="$4" borderBottomWidth={1} borderColor="#eee" alignItems="center">
-            <Text fontFamily={"$body"} fontWeight="600" fontSize="$4">
-              Comments
-            </Text>
-          </YStack>
-
+        {/* Flex column: footer sits in-flow below the list (no overlap), and
+            manual bottom padding tracks the keyboard — KAV does not respond
+            inside this transparent Modal, so it cannot be used here. */}
+        <View style={{ flex: 1, paddingBottom: keyboardHeight }}>
           <View style={{ flex: 1 }}>
-            <FlatList
-              data={comments}
-              keyExtractor={(item) => item.id}
-              keyboardDismissMode="none"
-              keyboardShouldPersistTaps="always"
-              contentContainerStyle={{ padding: 16, paddingBottom: bottomHeight }}
-              renderItem={({ item }) => (
-                <CommentItem
-                  comment={item}
-                  mentionMap={mentionMap}
-                  expandedComments={expandedComments}
-                  setExpandedComments={setExpandedComments}
-                  expandedReplies={expandedReplies}
-                  toggleReplies={toggleReplies}
-                  failedAvatarUrls={failedAvatarUrls}
-                  setFailedAvatarUrls={setFailedAvatarUrls}
-                  toggleLike={toggleLike}
-                  toggleReplyLike={toggleReplyLike}
-                  startReply={startReply}
-                  toggleLikeMutation={toggleLikeMutation}
-                  onViewProfile={goToProfile}
-                  onOpenMenu={openMenu}
-                />
-              )}
-              onEndReached={() => hasNextPage && fetchNextPage()}
-              onEndReachedThreshold={0.5}
-              ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ padding: 10 }} /> : null}
-            />
-          </View>
-        </View>
+            <YStack padding="$4" borderBottomWidth={1} borderColor="#eee" alignItems="center">
+              <Text fontFamily={"$body"} fontWeight="600" fontSize="$4">
+                Comments
+              </Text>
+            </YStack>
 
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: keyboardHeight - 27,
-            zIndex: 10,
-            elevation: 10,
-          }}
-        >
-        <YStack borderTopWidth={1} borderColor="#eee" onLayout={onBottomLayout}>
-          {replyingTo.username && (
-            <XStack paddingHorizontal="$3" paddingVertical="$2" backgroundColor="#f5f5f5" gap="$2" alignItems="center">
-              <Text fontSize={12} color={colors.gray}>Replying to @{replyingTo.username}</Text>
-              <TouchableOpacity onPress={cancelReply}>
-                <Text fontSize={12} color={colors.primary}>Cancel</Text>
-              </TouchableOpacity>
-            </XStack>
-          )}
-
-          {mentionSearch !== null && (
-            <MentionSuggestions
-              searchText={mentionSearch}
-              onSelectUser={handleSelectUser}
-              onViewProfile={(user) => requireAuth(() => router.push(`/guest?userId=${user.id}`))}
-            />
-          )}
-
-          <View style={{ marginHorizontal: 10, marginTop: 10, marginBottom: isFocused ? 10 : 20 }}>
-            <XStack
-              padding="$1"
-              gap="$2"
-              alignItems="center"
-              backgroundColor="#FAF9FA"
-              borderWidth={1}
-              borderColor="#EEEBEF"
-              paddingHorizontal={14}
-              borderRadius={8}
-              minHeight={43}
-            >
-              <TextInput
-                ref={inputRef}
-                multiline
-                placeholder={replyingTo.username ? `Reply to @${replyingTo.username}...` : "Join the conversation..."}
-                placeholderTextColor="#836F8B"
-                value={inputValue}
-                onChangeText={handleTextChange}
-                onFocus={() => setIsFocused(true)}
-                onBlur={() => setIsFocused(false)}
-                maxLength={500}
-                blurOnSubmit={false}
-                style={{ flex: 1, fontFamily: "$body" }}
+            <View style={{ flex: 1 }}>
+              <FlatList
+                data={comments}
+                keyExtractor={(item) => item.id}
+                keyboardDismissMode="none"
+                keyboardShouldPersistTaps="always"
+                contentContainerStyle={{ padding: 16 }}
+                renderItem={renderCommentItem}
+                onEndReached={() => hasNextPage && fetchNextPage()}
+                onEndReachedThreshold={0.5}
+                ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ padding: 10 }} /> : null}
               />
-              <Pressable
-                onPress={addComment}
-                disabled={createCommentMutation.isPending || !inputValue.trim()}
-                style={{ padding: 4 }}
-                hitSlop={8}
-              >
-                <Image
-                  source={require("@/assets/images/sendIcon.png")}
-                  width={30}
-                  height={30}
-                  opacity={createCommentMutation.isPending || !inputValue.trim() ? 0.5 : 1}
-                />
-              </Pressable>
-            </XStack>
+            </View>
           </View>
 
-        </YStack>
+          <YStack borderTopWidth={1} borderColor="#eee">
+            {mentionSearch !== null && (
+              <MentionSuggestions
+                searchText={mentionSearch}
+                onSelectUser={handleSelectUser}
+                onViewProfile={(user) => requireAuth(() => router.push(`/guest?userId=${user.id}`))}
+              />
+            )}
+
+            <CommentInputBar
+              ref={inputRef}
+              value={inputValue}
+              onChangeText={handleTextChange}
+              onSend={addComment}
+              sending={createCommentMutation.isPending}
+              replyName={replyingTo.displayName || replyingTo.username}
+              onCancelReply={cancelReply}
+              isFocused={isFocused}
+              onFocus={handleInputFocus}
+              onBlur={handleInputBlur}
+            />
+          </YStack>
         </View>
       </View>
 
@@ -515,7 +576,7 @@ function CommentItem({
   toggleLike,
   toggleReplyLike,
   startReply,
-  toggleLikeMutation,
+  likeDisabled,
   onViewProfile,
   onOpenMenu,
 }: {
@@ -529,8 +590,8 @@ function CommentItem({
   setFailedAvatarUrls: React.Dispatch<React.SetStateAction<string[]>>;
   toggleLike: (id: string, isLiked?: boolean) => void;
   toggleReplyLike: (commentId: string, replyId: string, isLiked?: boolean) => void;
-  startReply: (id: string, username: string) => void;
-  toggleLikeMutation: any;
+  startReply: (id: string, username: string, displayName: string) => void;
+  likeDisabled: boolean;
   onViewProfile: (userId: string) => void;
   onOpenMenu: (target: MenuTarget) => void;
 }) {
@@ -546,7 +607,7 @@ function CommentItem({
           <Pressable onPress={() => comment.user?.id && onViewProfile(comment.user.id)}>
             <AvatarWithInitials
               uri={comment.user?.avatarUrl}
-              name={comment.user?.username}
+              name={comment.user?.displayName || comment.user?.username}
               size={36}
               failedUris={failedAvatarUrls}
               setFailedUris={setFailedAvatarUrls}
@@ -555,7 +616,7 @@ function CommentItem({
           <YStack flex={1}>
             <XStack gap="$2" alignItems="center">
               <Pressable onPress={() => comment.user?.id && onViewProfile(comment.user.id)}>
-                <Text fontWeight="600" fontFamily="$body" fontSize={14}>{comment.user?.username || "User"}</Text>
+                <Text fontWeight="600" fontFamily="$body" fontSize={14}>{comment.user?.displayName || comment.user?.username || "User"}</Text>
               </Pressable>
               <Text color="#999" fontFamily="$body" fontSize={11}>{formatDate(comment.createdAt)}</Text>
             </XStack>
@@ -576,7 +637,11 @@ function CommentItem({
 
             <XStack marginTop={12} gap={15}>
               <TouchableOpacity
-                onPress={() => startReply(comment.id, comment.user?.username || "User")}
+                onPress={() => startReply(
+                  comment.id,
+                  comment.user?.username || "User",
+                  comment.user?.displayName || comment.user?.username || "User",
+                )}
                 style={{ width: 40, height: 15, borderRadius: 4, justifyContent: "center", alignItems: "center" }}
               >
                 <Text fontSize={12} fontFamily="$body" color="#836F8B">Reply</Text>
@@ -613,7 +678,7 @@ function CommentItem({
           </YStack>
         </XStack>
 
-        <Pressable style={{ alignSelf: "flex-start" }} onPress={() => toggleLike(comment.id, !!comment.viewerState?.liked)} disabled={toggleLikeMutation.isPending}>
+        <Pressable style={{ alignSelf: "flex-start" }} onPress={() => toggleLike(comment.id, !!comment.viewerState?.liked)} disabled={likeDisabled}>
           {comment.viewerState?.liked ? (
             <Image source={likeIconActive} width={20} height={20} />
           ) : (
@@ -625,6 +690,8 @@ function CommentItem({
     </View>
   );
 }
+
+const MemoCommentItem = React.memo(CommentItem);
 
 function ReplyItem({
   reply,
@@ -642,7 +709,7 @@ function ReplyItem({
   failedAvatarUrls: string[];
   setFailedAvatarUrls: React.Dispatch<React.SetStateAction<string[]>>;
   toggleLike: () => void;
-  startReply: (id: string, username: string) => void;
+  startReply: (id: string, username: string, displayName: string) => void;
   onViewProfile: (userId: string) => void;
   onOpenMenu: (target: MenuTarget) => void;
   commentId: string;
@@ -652,7 +719,7 @@ function ReplyItem({
       <Pressable onPress={() => reply.user?.id && onViewProfile(reply.user.id)}>
         <AvatarWithInitials
           uri={reply.user?.avatarUrl}
-          name={reply.user?.username}
+          name={reply.user?.displayName || reply.user?.username}
           size={28}
           failedUris={failedAvatarUrls}
           setFailedUris={setFailedAvatarUrls}
@@ -661,7 +728,7 @@ function ReplyItem({
       <YStack flex={1}>
         <XStack gap="$2" alignItems="center">
           <Pressable onPress={() => reply.user?.id && onViewProfile(reply.user.id)}>
-            <Text fontWeight="600" fontFamily="$body" fontSize={13}>{reply.user?.username || "User"}</Text>
+            <Text fontWeight="600" fontFamily="$body" fontSize={13}>{reply.user?.displayName || reply.user?.username || "User"}</Text>
           </Pressable>
           <Text color="#999" fontFamily="$body" fontSize={10}>{formatDate(reply.createdAt)}</Text>
         </XStack>

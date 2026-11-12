@@ -9,7 +9,7 @@ import { Modal, Pressable as RNPressable, TextInput as RNTextInput } from "react
 import { Text, XStack, YStack, TextArea } from "tamagui";
 import { useRouter } from "expo-router";
 import { useDeleteAccount } from "@/hooks/useAccountSettings";
-import { AppError, getErrorMessage, isAuthError } from "@/utils/error";
+import { getErrorMessage, isAuthError } from "@/utils/error";
 
 type Reason =
   | "temporary"
@@ -32,6 +32,7 @@ export default function DeleteReasonScreen() {
   const [passwordError, setPasswordError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [successModalVisible, setSuccessModalVisible] = useState(false);
+  const [gracePeriodDays, setGracePeriodDays] = useState(30);
 
   const isValid =
     selected &&
@@ -62,7 +63,15 @@ export default function DeleteReasonScreen() {
         password: password.trim(),
       },
       {
-        onSuccess: () => setSuccessModalVisible(true),
+        onSuccess: (response: any) => {
+          const responseGraceDays = Number(
+            response?.data?.gracePeriodDays ?? response?.gracePeriodDays,
+          );
+          if (Number.isFinite(responseGraceDays) && responseGraceDays > 0) {
+            setGracePeriodDays(responseGraceDays);
+          }
+          setSuccessModalVisible(true);
+        },
         onError: (error: any) => {
           setPasswordVisible(false);
           setVerifying(false);
@@ -205,7 +214,8 @@ export default function DeleteReasonScreen() {
                 )}
               </XStack>
               <Text fontFamily="$body" fontSize={12} fontWeight="400" color={colors.gray} flex={1}>
-                I understand this action is permanent and my account will be deleted
+                I understand my account will be permanently deleted after the{" "}
+                {gracePeriodDays}-day recovery period
               </Text>
             </XStack>
           </RNPressable>
@@ -242,7 +252,7 @@ export default function DeleteReasonScreen() {
               Confirm Password
             </Text>
             <Text fontFamily="$body" fontSize={12} fontWeight="400" color={colors.gray} marginBottom={20}>
-              Enter your password to confirm account deletion.
+              Enter your password to schedule account deletion.
             </Text>
 
             <RNTextInput
@@ -295,8 +305,8 @@ export default function DeleteReasonScreen() {
       <SuccessModal
         visible={successModalVisible}
         onClose={() => { setSuccessModalVisible(false); router.replace("/(auth)"); }}
-        title="Account deleted"
-        message="Your account has been permanently deleted."
+        title="Account deletion scheduled"
+        message={`Your account will be permanently deleted after ${gracePeriodDays} days. Sign in again before then to cancel the deletion.`}
         type="success"
         autoClose={false}
         withButton

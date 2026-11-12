@@ -3,6 +3,7 @@ import { graphqlRequest } from "@/services/graphQL/graphqlClient";
 export type FollowUser = {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
   isFollowing?: boolean;
   isFollowedBy?: boolean;
@@ -21,12 +22,15 @@ export type FollowingResponse = {
 export type FriendsListResponse = {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
+  fullName?: string;
 }[];
 
 export type SuggestedCreator = {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
   bio?: string;
 };
@@ -36,7 +40,9 @@ export type SuggestedCreatorsResponse = SuggestedCreator[];
 export type SearchUsersResponse = {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
+  fullName?: string;
 }[];
 
 export async function getFollowers(
@@ -51,6 +57,7 @@ export async function getFollowers(
         users {
           id
           username
+          displayName
           avatarUrl
           isFollowing
         }
@@ -68,6 +75,7 @@ export async function getFollowers(
     users: (result.users ?? []).map((u: any) => ({
       id: u.id,
       username: u.username,
+      displayName: u.displayName,
       avatarUrl: u.avatarUrl,
       isFollowing: u.isFollowing ?? false,
       isFollowedBy: false,
@@ -87,6 +95,7 @@ export async function getFollowing(
         users {
           id
           username
+          displayName
           avatarUrl
           isFollowing
         }
@@ -104,6 +113,7 @@ export async function getFollowing(
     users: (result.users ?? []).map((u: any) => ({
       id: u.id,
       username: u.username,
+      displayName: u.displayName,
       avatarUrl: u.avatarUrl,
       isFollowing: u.isFollowing ?? false,
       isFollowedBy: false,
@@ -119,7 +129,9 @@ export async function getFriendsList(
       friendsList(search: $search) {
         id
         username
+        displayName
         avatarUrl
+        fullName
       }
     }
   `;
@@ -134,6 +146,7 @@ export async function getSuggestedCreators(limit: number = 10): Promise<Suggeste
       suggestedCreators(limit: $limit) {
         id
         username
+        displayName
         avatarUrl
         bio
       }
@@ -150,7 +163,9 @@ export async function searchUsers(query: string): Promise<SearchUsersResponse> {
       friendsList(search: $search) {
         id
         username
+        displayName
         avatarUrl
+        fullName
       }
     }
   `;

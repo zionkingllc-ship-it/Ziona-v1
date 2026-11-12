@@ -39,6 +39,9 @@ type BaseFeedPost = {
   author?: {
     id: string;
     username: string;
+    displayName?: string;
+    fullName?: string;
+    name?: string;
     avatarUrl?: string;
   };
 

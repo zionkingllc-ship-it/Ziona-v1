@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import { KeyboardAvoidingWrapper } from "@/components/layout/KeyboardAvoidingWrapper";
 import Header from "@/components/layout/header";
 import { TextInputWithIcon } from "@/components/ui/TextInputWithIcon";
@@ -102,7 +103,7 @@ export default function Email() {
       });
     } catch (err: any) {
       console.error("🟥 EMAIL ERROR:", err?.response?.data || err?.message || err);
-      setServerError(getErrorMessage(err));
+      setServerError(getAuthErrorMessage(err));
       stop("emailNext");
     }
   };

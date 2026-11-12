@@ -94,7 +94,7 @@ export default function CirclePostDetailScreen() {
   const [videoThumbError, setVideoThumbError] = useState(false);
   const [anchorImageError, setAnchorImageError] = useState(false);
   const [showPermissionAlert, setShowPermissionAlert] = useState(false);
-  const [replyingTo, setReplyingTo] = useState<{ commentId: string; username: string } | null>(null);
+  const [replyingTo, setReplyingTo] = useState<{ commentId: string; name: string } | null>(null);
   const [mentionSearch, setMentionSearch] = useState<string | null>(null);
   const currentUser = useAuthStore((state) => state.user);
   const { isJoined } = useCircleMembership(circleId || "");
@@ -194,8 +194,8 @@ export default function CirclePostDetailScreen() {
     deleteCommentMutation.mutate(commentId);
   };
 
-  const handleReply = (commentId: string, username: string) => {
-    requireMembership(() => setReplyingTo({ commentId, username }));
+  const handleReply = (commentId: string, name: string) => {
+    requireMembership(() => setReplyingTo({ commentId, name }));
   };
 
   const handleCancelReply = () => {
@@ -244,6 +244,7 @@ export default function CirclePostDetailScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
           <YStack padding="$3" gap="$3">
             <XStack alignItems="center" gap="$2">
@@ -429,7 +430,7 @@ export default function CirclePostDetailScreen() {
         <View style={styles.inputContainer}>
           {replyingTo && (
             <XStack paddingHorizontal="$3" paddingVertical="$2" backgroundColor="#f5f5f5" gap="$2" alignItems="center">
-              <Text fontSize={12} color="#999">Replying to <Text fontWeight="600">@{replyingTo.username}</Text></Text>
+              <Text fontSize={12} color="#999">Replying to <Text fontWeight="600">{replyingTo.name}</Text></Text>
               <TouchableOpacity onPress={handleCancelReply}>
                 <Text fontSize={12} color="#6C2BD9">Cancel</Text>
               </TouchableOpacity>
@@ -473,7 +474,7 @@ export default function CirclePostDetailScreen() {
               {currentUser?.avatarUrl ? (
                 <AvatarWithInitials
                   uri={currentUser?.avatarUrl}
-                  name={currentUser?.username}
+                  name={currentUser?.displayName || currentUser?.fullName || currentUser?.username}
                   size={28}
                   failedUris={failedAvatarUrls}
                   setFailedUris={setFailedAvatarUrls}
@@ -481,7 +482,7 @@ export default function CirclePostDetailScreen() {
               ) : (
                 <AvatarWithInitials
                   uri={null}
-                  name={currentUser?.username || "You"}
+                  name={currentUser?.displayName || currentUser?.fullName || currentUser?.username || "You"}
                   size={28}
                   failedUris={failedAvatarUrls}
                   setFailedUris={setFailedAvatarUrls}
@@ -493,7 +494,7 @@ export default function CirclePostDetailScreen() {
               placeholder={
                 isAuthenticated
                   ? replyingTo
-                    ? `Reply to ${replyingTo.username}...`
+                    ? `Reply to ${replyingTo.name}...`
                     : "Add a comment..."
                   : "Login to comment..."
               }

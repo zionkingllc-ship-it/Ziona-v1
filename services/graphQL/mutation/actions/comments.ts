@@ -4,6 +4,7 @@ import { AppError } from "@/utils/error";
 export type CommentUser = {
   id?: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
 };
 
@@ -67,6 +68,7 @@ export async function getPostComments(
           user {
             id
             username
+            displayName
             avatarUrl
           }
           stats {
@@ -85,6 +87,7 @@ export async function getPostComments(
             user {
               id
               username
+              displayName
               avatarUrl
             }
             stats {
@@ -130,6 +133,7 @@ export async function getCommentReplies(
           user {
             id
             username
+            displayName
             avatarUrl
           }
           stats {
@@ -178,6 +182,7 @@ export async function createComment(
           user {
             id
             username
+            displayName
             avatarUrl
           }
           stats {
@@ -191,6 +196,7 @@ export async function createComment(
           replies {
             user {
               username
+              displayName
               id
               avatarUrl
             }

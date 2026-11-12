@@ -3,10 +3,11 @@ import { Image } from "expo-image";
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
 import type { ActiveAnchor } from "@/constants/circleTypes";
 import { YStack } from "tamagui";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { markAnchorViewed } from "@/utils/viewedAnchors";
 import AnchorHtmlText from "@/components/circles/AnchorHtmlText";
+import { getAnchorPreviewImage } from "@/utils/circles/anchorMedia";
 
 interface AnchorCardProps {
   anchor?: ActiveAnchor;
@@ -22,6 +23,11 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+    setLoading(false);
+  }, [anchor?.id]);
 
   const handlePress = useCallback(() => {
     if (!anchor || disabled || loading || isEmpty) return;
@@ -89,9 +95,7 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
   const strippedPreview = previewText.replace(/<[^>]+>/g, "").trim();
   const truncatedPreview = strippedPreview.length > 60 ? strippedPreview.slice(0, 60) + "..." : strippedPreview;
 
-  const remoteImageUri = anchor!.type === "text"
-    ? (anchor!.backgroundImage || null)
-    : (anchor!.mediaUrl || anchor!.anchorThumbnail || anchor!.anchorImage || null);
+  const remoteImageUri = getAnchorPreviewImage(anchor);
 
   const showTextPreview = hasText;
   const showVideoOverlay = !hasText && hasVideo;
@@ -119,6 +123,9 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
               source={{ uri: remoteImageUri }}
               style={styles.image}
               contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={150}
+              recyclingKey={anchor!.id}
               onError={() => setImageError(true)}
             />
           )}

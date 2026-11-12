@@ -3,6 +3,7 @@ import { graphqlRequest } from "../../graphqlClient";
 export type CircleCommentAuthor = {
   id: string;
   name?: string | null;
+  displayName?: string | null;
   username?: string | null;
   avatarUrl?: string | null;
 };
@@ -36,6 +37,7 @@ const COMMENT_FIELDS = `
   author {
     id
     name
+    displayName
     username
     avatarUrl
   }

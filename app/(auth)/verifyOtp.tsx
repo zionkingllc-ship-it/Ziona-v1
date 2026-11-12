@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import OtpContainer from "@/components/auth/OtpContainer";
 import { KeyboardAvoidingWrapper } from "@/components/layout/KeyboardAvoidingWrapper";
 import Header from "@/components/layout/header";
@@ -103,8 +104,8 @@ export default function VerifyOtp() {
     } catch (error: any) {
       console.error("OTP verification failed:", error);
 
-      setErrorTitle(getErrorMessage(error));
-      setErrorMessage(getErrorMessage(error));
+      setErrorTitle("Unable to continue");
+      setErrorMessage(getAuthErrorMessage(error));
       setErrorVisible(true);
       setIsSubmitting(false);
     }
@@ -124,8 +125,8 @@ export default function VerifyOtp() {
     } catch (error: any) {
       console.error("Resend OTP failed:", error);
 
-      setErrorTitle(getErrorMessage(error));
-      setErrorMessage(getErrorMessage(error));
+      setErrorTitle(getAuthErrorMessage(error));
+      setErrorMessage(getAuthErrorMessage(error));
       setErrorVisible(true);
     } finally {
       setIsResending(false);

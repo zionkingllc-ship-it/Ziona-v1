@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import colors from "@/constants/colors";
-import { useNotifications, useMarkNotificationAsRead, useDeleteNotification } from "@/hooks/useNotifications";
+import { useNotifications, useMarkNotificationAsRead, useDeleteNotification, sortNotificationsNewestFirst } from "@/hooks/useNotifications";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NotificationItem } from "@/services/graphQL/queries/actions/notifications";
 import { NotificationCategory } from "@/src/types/__generated__/graphql";
@@ -121,8 +121,10 @@ export default function ActivityScreen() {
 
   const notifications = useMemo(() => {
     const all: NotificationItem[] = data?.pages?.flatMap((p) => p.items) ?? [];
-    return all.filter(
-      (n) => matchesFilter(n, selectedFilter.label) && !mutedUserIds.includes(n.user?.id ?? ""),
+    return sortNotificationsNewestFirst(
+      all.filter(
+        (n) => matchesFilter(n, selectedFilter.label) && !mutedUserIds.includes(n.user?.id ?? ""),
+      ),
     );
   }, [data, selectedFilter, mutedUserIds]);
 
@@ -233,12 +235,12 @@ export default function ActivityScreen() {
           style={[styles.activityRow, showFollowBtn && styles.activityRowWithFollow]}
           onPress={() => handleNotificationPress(item)}
         >
-          <NotificationAvatar avatarUrl={item.user?.avatarUrl} username={item.user?.username} />
+          <NotificationAvatar avatarUrl={item.user?.avatarUrl} username={item.user?.displayName || item.user?.username} />
 
           <View style={styles.activityContent}>
             <View style={styles.nameRow}>
               <Text style={styles.name} numberOfLines={1}>
-                {item.user?.username || "Ziona"}
+                {item.user?.displayName || item.user?.username || "Ziona"}
               </Text>
               <Text style={styles.date}>{formatTime(item.createdAt)}</Text>
             </View>

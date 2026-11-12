@@ -5,7 +5,7 @@ import CircleFeedFilterModal from "@/components/circles/CircleFeedFilterModal";
 import CircleFeedFilterRow from "@/components/circles/CircleFeedFilterRow";
 import CircleFeedItem from "@/components/circles/CircleFeedItem";
 import CircleFeedProfileSection, {
-  CircleFeedNameRow,
+    CircleFeedNameRow,
 } from "@/components/circles/CircleFeedProfileSection";
 
 import SuccessModal from "@/components/ui/modals/successModal";
@@ -13,90 +13,59 @@ import colors from "@/constants/colors";
 
 import { ActiveAnchor, CircleFeedData } from "@/constants/circleTypes";
 
-import { useCircleFeedData, useJoinCircle, useLeaveCircle, useActiveAnchor, useAnchorByDate } from "@/hooks/useCircles";
-import { useRequireCircleMembership } from "@/hooks/useRequireCircleMembership";
+import {
+    useActiveAnchor,
+    useAnchorByDate,
+    useCircleFeedData,
+    useJoinCircle,
+    useLeaveCircle,
+} from "@/hooks/useCircles";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { useRequireCircleMembership } from "@/hooks/useRequireCircleMembership";
 
 import { Ionicons } from "@expo/vector-icons";
 import { ChevronDown } from "@tamagui/lucide-icons";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthStore } from "@/store/useAuthStore";
-import { useFocusEffect } from "@react-navigation/native";
-import { StatusBar } from "react-native";
 import type { ServerAnchorReference } from "@/utils/anchorRef";
+import { useFocusEffect } from "@react-navigation/native";
+import React, {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import { StatusBar } from "react-native";
 
 import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Modal,
-  Pressable,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    Image,
+    Modal,
+    Pressable,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
-import { AppError, getErrorMessage } from "@/utils/error";
 import { shouldShowJoinError } from "@/utils/circleJoin";
-
-import { SafeAreaView } from "react-native-safe-area-context";
-import { isIOS } from "@/constants/platform";
-
 import {
-  Button,
-  Text,
-  XStack,
-  YStack,
-} from "tamagui";
+    anchorDateForDaysAgo,
+    getAnchorDaysAgo,
+    getAnchorUtcDate,
+    getAvailableAnchorFilters,
+    isAnchorWithinDisplayWindow,
+    resolveAnchorForDate,
+} from "@/utils/circles/anchorWindow";
+import { getErrorMessage } from "@/utils/error";
 
-const HIDE_ANCHOR_THRESHOLD = 220;
+import { isIOS } from "@/constants/platform";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-const anchorFilterOptions = [
-  "Today", "Yesterday", "2 days ago", "3 days ago", "4 days ago", "5 days ago",
-];
-
-const getAnchorDaysAgo = (filter: string): number => {
-  if (filter === "Today") return 0;
-  const match = filter.match(/(\d+) days ago/);
-  return match ? parseInt(match[1]) : 0;
-};
-
-function utcDateStr(date: Date): string {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-}
-
-function hasAnchorInLast6Days(pastAnchors: any[], activeAnchor?: any): boolean {
-  const now = new Date();
-  const sixDaysAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 5, 0, 0, 0));
-
-  if (activeAnchor?.createdAt) {
-    const created = new Date(activeAnchor.createdAt);
-    if (created >= sixDaysAgo) return true;
-  }
-
-  for (const anchor of pastAnchors || []) {
-    if (!anchor.createdAt) continue;
-    const created = new Date(anchor.createdAt);
-    if (created >= sixDaysAgo) return true;
-  }
-  return false;
-}
-
-function doesAnchorExistForDaysAgo(pastAnchors: any[], daysAgo: number): boolean {
-  if (daysAgo === 0) return true;
-  const now = new Date();
-  const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysAgo));
-  const targetStr = utcDateStr(target);
-
-  for (const anchor of pastAnchors || []) {
-    if (!anchor.createdAt) continue;
-    if (utcDateStr(new Date(anchor.createdAt)) === targetStr) return true;
-  }
-  return false;
-}
+import { Button, Text, XStack, YStack } from "tamagui";
 
 type CirclePost = {
   id: string;
@@ -125,6 +94,8 @@ type CirclePost = {
   user: {
     id: string;
     name: string;
+    username?: string;
+    displayName?: string | null;
     avatar: string;
   };
   anchorReference?: ServerAnchorReference | null;
@@ -169,14 +140,18 @@ function mapCircleFeedData(data: any): CircleFeedData {
           mediaUrl: data.activeAnchor.mediaUrl || undefined,
           bibleReference: data.activeAnchor.bibleReference || undefined,
           bibleText: data.activeAnchor.bibleText || undefined,
-          backgroundColors: data.activeAnchor.backgroundColors as [string, string] | undefined,
+          backgroundColors: data.activeAnchor.backgroundColors as
+            | [string, string]
+            | undefined,
           backgroundImage: data.activeAnchor.backgroundImage || undefined,
           prayedCount: data.activeAnchor.prayedCount || undefined,
           createdAt: data.activeAnchor.createdAt,
+          publishedAt: data.activeAnchor.publishedAt || undefined,
           expiresAt: data.activeAnchor.expiresAt || undefined,
           viewerState: data.activeAnchor.viewerState || undefined,
         }
       : undefined,
+    anchorDates: Array.isArray(data.anchorDates) ? data.anchorDates : undefined,
     pastAnchors: data.pastAnchors
       ? data.pastAnchors.map((a: any) => ({
           id: a.id,
@@ -198,6 +173,7 @@ function mapCircleFeedData(data: any): CircleFeedData {
           backgroundImage: a.backgroundImage || undefined,
           prayedCount: a.prayedCount || undefined,
           createdAt: a.createdAt,
+          publishedAt: a.publishedAt || undefined,
           expiresAt: a.expiresAt || undefined,
           viewerState: a.viewerState || undefined,
         }))
@@ -211,30 +187,35 @@ function mapCircleFeedData(data: any): CircleFeedData {
             thumbnailUrl: m.thumbnailUrl,
           }));
           return {
-          id: p.id,
-          text: p.text || undefined,
-          media,
-          image: (media[0]?.thumbnailUrl || media[0]?.url || p.mediaUrl) || undefined,
-          mediaUrl: p.mediaUrl || undefined,
-          mediaType: p.mediaType || undefined,
-          createdAt: p.createdAt,
-          likes: p.likes,
-          comments: p.comments,
-          likedImage: p.likedImage || undefined,
-          likeCount: p.likeCount,
-          anchorLikedCount: p.anchorLikedCount,
-          prayedCount: p.prayedCount,
-          viewerState: p.viewerState || undefined,
-          anchorReference: p.anchorReference ?? undefined,
-          userId: p.user?.id,
-          user: {
-            id: p.user.id || "",
-            name: p.user.name || "",
-            username: p.user.username || "",
-            avatar: p.user.avatar || "",
-          },
-        };
-      })
+            id: p.id,
+            text: p.text || undefined,
+            media,
+            image:
+              media[0]?.thumbnailUrl ||
+              media[0]?.url ||
+              p.mediaUrl ||
+              undefined,
+            mediaUrl: p.mediaUrl || undefined,
+            mediaType: p.mediaType || undefined,
+            createdAt: p.createdAt,
+            likes: p.likes,
+            comments: p.comments,
+            likedImage: p.likedImage || undefined,
+            likeCount: p.likeCount,
+            anchorLikedCount: p.anchorLikedCount,
+            prayedCount: p.prayedCount,
+            viewerState: p.viewerState || undefined,
+            anchorReference: p.anchorReference ?? undefined,
+            userId: p.user?.id,
+            user: {
+              id: p.user.id || "",
+              name: p.user.name || "",
+              username: p.user.username || "",
+              displayName: p.user.displayName || "",
+              avatar: p.user.avatar || "",
+            },
+          };
+        })
       : [],
     memberAvatars: data.memberAvatars || [],
     rules: data.rules
@@ -258,10 +239,18 @@ export default function CircleFeedScreen() {
           StatusBar.setBarStyle("dark-content", true);
         }
       };
-    }, [])
+    }, []),
   );
   const { id, source, _name, _desc, _image, _members, _avatars } =
-    useLocalSearchParams<{ id: string; source?: string; _name?: string; _desc?: string; _image?: string; _members?: string; _avatars?: string }>();
+    useLocalSearchParams<{
+      id: string;
+      source?: string;
+      _name?: string;
+      _desc?: string;
+      _image?: string;
+      _members?: string;
+      _avatars?: string;
+    }>();
 
   const router = useRouter();
   const circleId = id || "";
@@ -274,7 +263,12 @@ export default function CircleFeedScreen() {
   const authorId = filterView === "My post" ? userId : undefined;
 
   const { data, isLoading, isFetching, refetch } = useCircleFeedData(
-    circleId, 10, 1, 20, sortBy, authorId,
+    circleId,
+    10,
+    1,
+    20,
+    sortBy,
+    authorId,
   );
 
   const fallbackAvatars = useMemo(() => {
@@ -299,27 +293,31 @@ export default function CircleFeedScreen() {
       bannerImage: feed.bannerImage || _image || "",
       profileImage: feed.profileImage || _image || "",
       memberCount: feed.memberCount || Number(_members) || 0,
-      memberAvatars: feed.memberAvatars?.length ? feed.memberAvatars : fallbackAvatars,
+      memberAvatars: feed.memberAvatars?.length
+        ? feed.memberAvatars
+        : fallbackAvatars,
     };
   }, [data, _name, _desc, _image, _members, fallbackAvatars]);
 
   const posts: CirclePost[] = circle.posts;
 
-  const hasRecentAnchors = useMemo(() => {
-    return hasAnchorInLast6Days(circle.pastAnchors ?? [], circle.activeAnchor);
-  }, [circle.pastAnchors, circle.activeAnchor]);
-
   const [anchorFilter, setAnchorFilter] = useState("Today");
 
   const availableOptions = useMemo(() => {
-    return anchorFilterOptions.filter((opt) => {
-      const daysAgo = getAnchorDaysAgo(opt);
-      return doesAnchorExistForDaysAgo(circle.pastAnchors ?? [], daysAgo);
-    });
-  }, [circle.pastAnchors]);
+    return getAvailableAnchorFilters(
+      circle.pastAnchors ?? [],
+      circle.activeAnchor,
+      circle.anchorDates,
+    );
+  }, [circle.pastAnchors, circle.activeAnchor, circle.anchorDates]);
+
+  const hasRecentAnchors = availableOptions.length > 0;
 
   useEffect(() => {
-    if (availableOptions.length > 0 && !availableOptions.includes(anchorFilter)) {
+    if (
+      availableOptions.length > 0 &&
+      !availableOptions.includes(anchorFilter)
+    ) {
       setAnchorFilter(availableOptions[0]);
     }
   }, [availableOptions, anchorFilter]);
@@ -327,7 +325,10 @@ export default function CircleFeedScreen() {
   const joinMutation = useJoinCircle();
   const leaveMutation = useLeaveCircle();
 
-  const { requireMembership, MembershipModal } = useRequireCircleMembership(circleId, circle.isJoined);
+  const { requireMembership, MembershipModal } = useRequireCircleMembership(
+    circleId,
+    circle.isJoined,
+  );
   const { requireAuth, AuthModal } = useRequireAuth();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
@@ -341,7 +342,10 @@ export default function CircleFeedScreen() {
 
   const displayedPosts = useMemo(() => {
     if (filterSort === "New") {
-      return [...posts].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      return [...posts].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
     }
     return posts;
   }, [posts, filterSort]);
@@ -357,29 +361,25 @@ export default function CircleFeedScreen() {
 
   const [showChevron, setShowChevron] = useState(false);
   const [hasScrolledPastHeader, setHasScrolledPastHeader] = useState(false);
-  const [showAnchorCard, setShowAnchorCard] = useState(true);
   const [showFixedAnchor, setShowFixedAnchor] = useState(false);
   const anchorStickyThreshold = useRef(0);
   const [anchorSectionHeight, setAnchorSectionHeight] = useState(0);
 
   const [showAnchorDropdown, setShowAnchorDropdown] = useState(false);
-  const [anchorCardVisible, setAnchorCardVisible] = useState(false);
+  const [anchorCardVisible, setAnchorCardVisible] = useState(true);
   const lastAnchorRef = useRef<{
     circleId: string;
     anchor: ActiveAnchor;
   } | null>(null);
 
-
-
   const filterDate = useMemo(() => {
     if (anchorFilter === "Today") return null;
-    const daysAgo = anchorFilter === "Yesterday" ? 1 : parseInt(anchorFilter.match(/(\d+)/)?.[0] || "0");
-    const date = new Date();
-    date.setUTCDate(date.getUTCDate() - daysAgo);
-    return utcDateStr(date);
+    return anchorDateForDaysAgo(getAnchorDaysAgo(anchorFilter));
   }, [anchorFilter]);
 
-  const { data: activeAnchorData } = useActiveAnchor(anchorFilter === "Today" ? circleId : "");
+  const { data: activeAnchorData } = useActiveAnchor(
+    anchorFilter === "Today" ? circleId : "",
+  );
   const { data: anchorByDateData } = useAnchorByDate(
     circleId,
     filterDate ?? "",
@@ -390,23 +390,36 @@ export default function CircleFeedScreen() {
       const liveAnchor = activeAnchorData ?? circle?.activeAnchor ?? undefined;
       if (liveAnchor) {
         lastAnchorRef.current = { circleId, anchor: liveAnchor };
+        return liveAnchor;
       }
-      return lastAnchorRef.current?.circleId === circleId
-        ? liveAnchor ?? lastAnchorRef.current.anchor
-        : liveAnchor;
+      const today = anchorDateForDaysAgo(0);
+      const cached =
+        lastAnchorRef.current?.circleId === circleId
+          ? lastAnchorRef.current.anchor
+          : undefined;
+      if (
+        cached &&
+        getAnchorUtcDate(cached) === today &&
+        isAnchorWithinDisplayWindow(cached)
+      ) {
+        return cached;
+      }
+      return circle.pastAnchors?.find(
+        (a: any) => getAnchorUtcDate(a) === today,
+      );
     }
-    if (anchorByDateData?.createdAt) {
-      if (utcDateStr(new Date(anchorByDateData.createdAt)) === filterDate) return anchorByDateData;
-    }
-    if (filterDate && circle.pastAnchors) {
-      const match = circle.pastAnchors.find((a: any) => {
-        if (!a.createdAt) return false;
-        return utcDateStr(new Date(a.createdAt)) === filterDate;
-      });
-      if (match) return match;
-    }
-    return undefined;
-  }, [anchorFilter, activeAnchorData, circle?.activeAnchor, anchorByDateData, circle.pastAnchors, filterDate, circleId]);
+    return filterDate
+      ? resolveAnchorForDate(anchorByDateData, circle.pastAnchors, filterDate)
+      : undefined;
+  }, [
+    anchorFilter,
+    activeAnchorData,
+    circle?.activeAnchor,
+    anchorByDateData,
+    circle.pastAnchors,
+    filterDate,
+    circleId,
+  ]);
 
   const anchorExpired = useMemo(() => {
     if (!displayAnchor?.expiresAt) return false;
@@ -437,7 +450,10 @@ export default function CircleFeedScreen() {
       // Idempotent re-join (already a member) presents as joined, not an error.
       if (shouldShowJoinError(payload)) {
         setJoinErrorTitle("Unable to join");
-        setJoinErrorMessage(getErrorMessage(payload?.error) || "Something went wrong. Please try again.");
+        setJoinErrorMessage(
+          getErrorMessage(payload?.error) ||
+            "Something went wrong. Please try again.",
+        );
         setJoinErrorVisible(true);
       } else {
         setJoinSuccessTitle("Joined circle");
@@ -447,7 +463,9 @@ export default function CircleFeedScreen() {
     } catch (err: any) {
       console.error("Failed to join:", err);
       setJoinErrorTitle("Action failed");
-      setJoinErrorMessage(getErrorMessage(err) || "Something went wrong. Please try again.");
+      setJoinErrorMessage(
+        getErrorMessage(err) || "Something went wrong. Please try again.",
+      );
       setJoinErrorVisible(true);
     } finally {
       setJoining(false);
@@ -462,7 +480,10 @@ export default function CircleFeedScreen() {
       const payload = result?.leaveCircle ?? result;
       if (payload?.success === false) {
         setJoinErrorTitle("Unable to leave");
-        setJoinErrorMessage(getErrorMessage(payload?.error) || "Something went wrong. Please try again.");
+        setJoinErrorMessage(
+          getErrorMessage(payload?.error) ||
+            "Something went wrong. Please try again.",
+        );
         setJoinErrorVisible(true);
       } else {
         setJoinSuccessTitle("Left circle");
@@ -472,7 +493,9 @@ export default function CircleFeedScreen() {
     } catch (err: any) {
       console.error("Failed to leave:", err);
       setJoinErrorTitle("Action failed");
-      setJoinErrorMessage(getErrorMessage(err) || "Something went wrong. Please try again.");
+      setJoinErrorMessage(
+        getErrorMessage(err) || "Something went wrong. Please try again.",
+      );
       setJoinErrorVisible(true);
     } finally {
       setJoining(false);
@@ -496,16 +519,10 @@ export default function CircleFeedScreen() {
     if (anchorStickyThreshold.current > 0) {
       if (scrollY >= anchorStickyThreshold.current && !showFixedAnchor) {
         setShowFixedAnchor(true);
-        setAnchorCardVisible(false);
+        setAnchorCardVisible(true);
       } else if (scrollY < anchorStickyThreshold.current && showFixedAnchor) {
         setShowFixedAnchor(false);
       }
-    }
-
-    if (scrollY > HIDE_ANCHOR_THRESHOLD && showAnchorCard) {
-      setShowAnchorCard(false);
-    } else if (scrollY <= HIDE_ANCHOR_THRESHOLD && !showAnchorCard) {
-      setShowAnchorCard(true);
     }
   };
 
@@ -559,8 +576,20 @@ export default function CircleFeedScreen() {
   if (!circleId) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }}>
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}>
-          <Text fontFamily="$body" fontSize={16} color={colors.gray} textAlign="center">
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 24,
+          }}
+        >
+          <Text
+            fontFamily="$body"
+            fontSize={16}
+            color={colors.gray}
+            textAlign="center"
+          >
             This circle is no longer available.
           </Text>
         </View>
@@ -571,9 +600,16 @@ export default function CircleFeedScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <View
+          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+        >
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text fontFamily="$body" fontSize={14} color={colors.gray} marginTop={12}>
+          <Text
+            fontFamily="$body"
+            fontSize={14}
+            color={colors.gray}
+            marginTop={12}
+          >
             Loading...
           </Text>
         </View>
@@ -601,19 +637,42 @@ export default function CircleFeedScreen() {
       {showFixedAnchor && (
         <View style={styles.fixedAnchor}>
           <YStack paddingHorizontal={16}>
-            <XStack justifyContent="space-between" alignItems="center" backgroundColor={anchorCardVisible ? "#fff" : "#E4C0F180"} padding={10} borderRadius={8}>
-             <Pressable onPress={() => setAnchorCardVisible(!anchorCardVisible)}>
-              <XStack alignItems="flex-start" gap={8}>
-                <Image source={require("@/assets/images/AnchorPin.png")} style={{ width: 16, height: 16 }} />
-                <YStack>
-                  <Text fontFamily="$body" fontWeight={'600'} fontSize={13} color={colors.text} marginBottom={4}>
-                    Anchor
-                  </Text>
-                  <Text fontFamily="$body" fontWeight={'400'} fontSize={13} color={colors.secondaryText} marginBottom={4}>
-                    Tap on the card to view Anchor
-                  </Text>
-                </YStack>
-              </XStack>
+            <XStack
+              justifyContent="space-between"
+              alignItems="center"
+              backgroundColor={anchorCardVisible ? "#fff" : "#E4C0F180"}
+              padding={10}
+              borderRadius={8}
+            >
+              <Pressable
+                onPress={() => setAnchorCardVisible(!anchorCardVisible)}
+              >
+                <XStack alignItems="flex-start" gap={8}>
+                  <Image
+                    source={require("@/assets/images/AnchorPin.png")}
+                    style={{ width: 16, height: 16 }}
+                  />
+                  <YStack>
+                    <Text
+                      fontFamily="$body"
+                      fontWeight={"600"}
+                      fontSize={13}
+                      color={colors.text}
+                      marginBottom={4}
+                    >
+                      Anchor
+                    </Text>
+                    <Text
+                      fontFamily="$body"
+                      fontWeight={"400"}
+                      fontSize={13}
+                      color={colors.secondaryText}
+                      marginBottom={4}
+                    >
+                      Tap on the card to view Anchor
+                    </Text>
+                  </YStack>
+                </XStack>
               </Pressable>
               {hasRecentAnchors && (
                 <TouchableOpacity
@@ -638,7 +697,12 @@ export default function CircleFeedScreen() {
                       setShowAnchorDropdown(false);
                     }}
                   >
-                    <Text fontFamily="$body" fontSize={10} fontWeight={'500'} color={colors.text}>
+                    <Text
+                      fontFamily="$body"
+                      fontSize={10}
+                      fontWeight={"500"}
+                      color={colors.text}
+                    >
                       {opt}
                     </Text>
                     {opt === anchorFilter && (
@@ -648,7 +712,13 @@ export default function CircleFeedScreen() {
                 ))}
               </View>
             )}
-            {displayAnchor && anchorCardVisible && <AnchorCard anchor={displayAnchor} circleId={circleId} expired={anchorExpired} />}
+            {displayAnchor && anchorCardVisible && (
+              <AnchorCard
+                anchor={displayAnchor}
+                circleId={circleId}
+                expired={anchorExpired}
+              />
+            )}
             <CircleFeedFilterRow
               filterSort={filterSort}
               filterView={filterView}
@@ -692,18 +762,35 @@ export default function CircleFeedScreen() {
             </YStack>
 
             {!showFixedAnchor && (
-              <YStack onLayout={(e) => {
-                anchorStickyThreshold.current = e.nativeEvent.layout.y;
-                setAnchorSectionHeight(e.nativeEvent.layout.height);
-              }}>
+              <YStack
+                onLayout={(e) => {
+                  anchorStickyThreshold.current = e.nativeEvent.layout.y;
+                  setAnchorSectionHeight(e.nativeEvent.layout.height);
+                }}
+              >
                 <XStack justifyContent="space-between" alignItems="center">
                   <XStack alignItems="flex-start" gap={8}>
-                    <Image source={require("@/assets/images/AnchorPin.png")} style={{ width: 16, height: 16 }} />
+                    <Image
+                      source={require("@/assets/images/AnchorPin.png")}
+                      style={{ width: 16, height: 16 }}
+                    />
                     <YStack>
-                      <Text fontFamily="$body" fontWeight={'600'} fontSize={13} color={colors.text} marginBottom={4}>
+                      <Text
+                        fontFamily="$body"
+                        fontWeight={"600"}
+                        fontSize={13}
+                        color={colors.text}
+                        marginBottom={4}
+                      >
                         Anchor
                       </Text>
-                      <Text fontFamily="$body" fontWeight={'400'} fontSize={13} color={colors.secondaryText} marginBottom={4}>
+                      <Text
+                        fontFamily="$body"
+                        fontWeight={"400"}
+                        fontSize={13}
+                        color={colors.secondaryText}
+                        marginBottom={4}
+                      >
                         Tap on the card to view Anchor
                       </Text>
                     </YStack>
@@ -713,7 +800,11 @@ export default function CircleFeedScreen() {
                       style={styles.filterButton}
                       onPress={() => setShowAnchorDropdown(!showAnchorDropdown)}
                     >
-                      <Text fontFamily="$body" fontSize={11} color={colors.text}>
+                      <Text
+                        fontFamily="$body"
+                        fontSize={11}
+                        color={colors.text}
+                      >
                         {anchorFilter}
                       </Text>
                       <ChevronDown size={12} color={colors.text} />
@@ -731,7 +822,12 @@ export default function CircleFeedScreen() {
                           setShowAnchorDropdown(false);
                         }}
                       >
-                        <Text fontFamily="$body" fontSize={10} fontWeight={'500'} color={colors.text}>
+                        <Text
+                          fontFamily="$body"
+                          fontSize={10}
+                          fontWeight={"500"}
+                          color={colors.text}
+                        >
                           {opt}
                         </Text>
                         {opt === anchorFilter && (
@@ -741,7 +837,13 @@ export default function CircleFeedScreen() {
                     ))}
                   </View>
                 )}
-                {displayAnchor && <AnchorCard anchor={displayAnchor} circleId={circleId} expired={anchorExpired} />}
+                {displayAnchor && (
+                  <AnchorCard
+                    anchor={displayAnchor}
+                    circleId={circleId}
+                    expired={anchorExpired}
+                  />
+                )}
                 <CircleFeedFilterRow
                   filterSort={filterSort}
                   filterView={filterView}
@@ -770,16 +872,16 @@ export default function CircleFeedScreen() {
 
       {circle && (
         <View style={styles.fabContainer}>
-            <Button
-              circular
-              size="$6"
-              backgroundColor={colors.primary}
-              onPress={() => {
-                runGuarded(() => {
-                  const path = `/circlePostComposer?circleId=${encodeURIComponent(circleId)}`;
-                  router.push(path as any);
-                });
-              }}
+          <Button
+            circular
+            size="$6"
+            backgroundColor={colors.primary}
+            onPress={() => {
+              runGuarded(() => {
+                const path = `/circlePostComposer?circleId=${encodeURIComponent(circleId)}`;
+                router.push(path as any);
+              });
+            }}
             elevation={4}
             shadowColor="#000"
             shadowOffset={{ width: 0, height: 2 }}
@@ -820,7 +922,12 @@ export default function CircleFeedScreen() {
         statusBarTranslucent
       >
         <Pressable
-          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center" }}
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.5)",
+            justifyContent: "center",
+            alignItems: "center",
+          }}
           onPress={() => setLeaveConfirmVisible(false)}
         >
           <Pressable
@@ -834,22 +941,49 @@ export default function CircleFeedScreen() {
               maxWidth: 340,
             }}
           >
-            <Text fontFamily="$body" fontSize={20} fontWeight="600" color="#181419" marginBottom={12} textAlign="center">
+            <Text
+              fontFamily="$body"
+              fontSize={20}
+              fontWeight="600"
+              color="#181419"
+              marginBottom={12}
+              textAlign="center"
+            >
               Are you sure you want to leave?
             </Text>
 
-            <Text fontFamily="$body" fontSize={13} fontWeight="400" color="#4E4252" lineHeight={18} marginBottom={24} textAlign="center">
-              Leaving means you&apos;ll no longer see daily anchors, shared reflections, and discussions from this faith community. You&apos;re always welcome back anytime.
+            <Text
+              fontFamily="$body"
+              fontSize={13}
+              fontWeight="400"
+              color="#4E4252"
+              lineHeight={18}
+              marginBottom={24}
+              textAlign="center"
+            >
+              Leaving means you&apos;ll no longer see daily anchors, shared
+              reflections, and discussions from this faith community.
+              You&apos;re always welcome back anytime.
             </Text>
 
             <YStack gap={16} alignItems="center">
               <Pressable onPress={confirmLeave}>
-                <Text fontFamily="$body" fontSize={13} fontWeight="400" color="red">
+                <Text
+                  fontFamily="$body"
+                  fontSize={13}
+                  fontWeight="400"
+                  color="red"
+                >
                   Leave
                 </Text>
               </Pressable>
               <Pressable onPress={() => setLeaveConfirmVisible(false)}>
-                <Text fontFamily="$body" fontSize={13} fontWeight="400" color="#4E4252">
+                <Text
+                  fontFamily="$body"
+                  fontSize={13}
+                  fontWeight="400"
+                  color="#4E4252"
+                >
                   Stay
                 </Text>
               </Pressable>
@@ -889,8 +1023,8 @@ const styles = StyleSheet.create({
   },
 
   filterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -899,7 +1033,7 @@ const styles = StyleSheet.create({
   },
 
   dropdownContainer: {
-    position: 'absolute',
+    position: "absolute",
     top: 40,
     right: 16,
     backgroundColor: colors.white,
@@ -907,7 +1041,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     zIndex: 9999,
     minWidth: 120,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
@@ -915,18 +1049,18 @@ const styles = StyleSheet.create({
   },
 
   dropdownItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
 
   errorBanner: {
-    backgroundColor: '#FF6B6B',
+    backgroundColor: "#FF6B6B",
     paddingHorizontal: 16,
     paddingVertical: 8,
-    alignItems: 'center',
+    alignItems: "center",
     zIndex: 200,
   },
 });
