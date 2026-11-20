@@ -52,12 +52,20 @@ function ensureMessaging(): any {
       getMessaging,
       getToken: rnfbGetToken,
       onTokenRefresh: rnfbOnTokenRefresh,
+      onNotificationOpenedApp: rnfbOnNotificationOpenedApp,
+      getInitialNotification: rnfbGetInitialNotification,
     } = require("@react-native-firebase/messaging");
     const messagingApi = getMessaging(getApp());
     messaging = {
       getToken: () => rnfbGetToken(messagingApi),
       onTokenRefresh: (handler: (token: string) => void) =>
         rnfbOnTokenRefresh(messagingApi, handler),
+      // iOS: when RNFB owns the UNUserNotificationCenter delegate,
+      // expo-notifications never receives the tap response, so these are the
+      // only events that fire when a push opens the app.
+      onNotificationOpenedApp: (handler: (message: any) => void) =>
+        rnfbOnNotificationOpenedApp(messagingApi, handler),
+      getInitialNotification: () => rnfbGetInitialNotification(messagingApi),
     };
   } catch (error) {
     console.warn("[Notifications] Firebase Messaging unavailable:", error);
@@ -300,6 +308,37 @@ export default function NotificationProvider({
     return () => {
       responseSubscription.remove();
       receivedSubscription.remove();
+    };
+  }, []);
+
+  // iOS: RNFB owns the notification-center delegate in builds where it
+  // initialises before expo-notifications, so expo's response listener above
+  // never fires. Bridge both RNFB tap events into the same pending response.
+  useEffect(() => {
+    const api = ensureMessaging();
+    if (!api) return;
+    let active = true;
+    const unsubscribe = api.onNotificationOpenedApp((message: any) => {
+      const data = message?.data as Record<string, unknown> | undefined;
+      if (data) {
+        console.log("[Notifications] RNFB tap (background):", message?.messageId);
+        setPendingResponse(data);
+      }
+    });
+    api
+      .getInitialNotification()
+      .then((message: any) => {
+        if (!active) return;
+        const data = message?.data as Record<string, unknown> | undefined;
+        if (data) {
+          console.log("[Notifications] RNFB tap (cold start):", message?.messageId);
+          setPendingResponse(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
     };
   }, []);
 
