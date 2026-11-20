@@ -1,7 +1,7 @@
 {
   "name": "ziona",
   "main": "expo-router/entry",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "scripts": {
     "start": "node scripts/start-variant.cjs development",
     "reset-project": "node ./scripts/reset-project.js",
