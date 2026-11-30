@@ -3,6 +3,7 @@ import { graphqlRequest } from "../../graphqlClient";
 interface PostAuthor {
   id: string;
   username: string;
+  displayName?: string;
   avatarUrl?: string;
 }
 
@@ -17,7 +18,6 @@ interface PostViewerState {
   liked: boolean;
   saved: boolean;
   followingAuthor: boolean;
-  followedByAuthor: boolean;
   isOwner: boolean;
 }
 
@@ -88,6 +88,7 @@ export async function getSavedPosts(): Promise<SavedPostsResponse | undefined> {
           author {
             id
             username
+            displayName
             avatarUrl
           }
           stats {
@@ -100,7 +101,6 @@ export async function getSavedPosts(): Promise<SavedPostsResponse | undefined> {
             liked
             saved
             followingAuthor
-            followedByAuthor
             isOwner
           }
           shareUrl

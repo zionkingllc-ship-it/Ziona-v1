@@ -5,18 +5,18 @@ query GetForYouFeed($cursor: String, $limit: Int = 20) {
   forYouFeed(cursor: $cursor, limit: $limit) {
     hasMore
     nextCursor
-    emptyState { message suggestions { id username bio followersCount } }
+    emptyState { message suggestions { id username displayName bio followersCount } }
     posts {
       id type caption createdAt shareUrl
       category { slug textPostBg bgColor id label }
       textMessage
       bibleMessage
       scripture { verses { text number } verseEnd verseStart translation book chapter reference }
-      author { id username avatarUrl }
+      author { id username displayName avatarUrl }
       image { items { id url thumbnailUrl type } }
       video { url thumbnailUrl }
       stats { likesCount commentsCount savesCount sharesCount }
-      viewerState { liked saved followingAuthor followedByAuthor isOwner }
+      viewerState { liked saved followingAuthor isOwner }
     }
   }
 }
@@ -33,15 +33,15 @@ query GetFollowingFeed($cursor: String, $limit: Int = 20) {
       textMessage
       bibleMessage
       scripture { verses { text number } verseEnd verseStart translation book chapter reference }
-      author { id username avatarUrl }
+      author { id username displayName avatarUrl }
       image { items { id url thumbnailUrl type } }
       video { url thumbnailUrl }
       stats { likesCount commentsCount savesCount sharesCount }
-      viewerState { liked saved followingAuthor followedByAuthor isOwner }
+      viewerState { liked saved followingAuthor isOwner }
     }
     emptyState {
       message
-      suggestions { id username bio followersCount }
+      suggestions { id username displayName bio followersCount }
     }
   }
 }
@@ -55,37 +55,28 @@ export async function fetchForYouFeed({
   posts: any[];
   nextCursor?: string;
   hasMore: boolean;
+  emptyState?: { message: string; suggestions: { id: string; username: string; displayName?: string | null; bio?: string; followersCount: number }[] };
 }> {
   try {
-    console.log("[FEED][FOR_YOU] 🚀 Request start", {
-      cursor: pageParam,
-    });
-
     const data = await graphqlRequest(GET_FOR_YOU_FEED, {
       cursor: pageParam,
       limit: 20,
     });
 
-    console.log("[FEED][FOR_YOU] ✅ Raw response", data);
-
     const feed = data?.forYouFeed;
 
-    if (!feed) {
-      console.warn("[FEED][FOR_YOU] ⚠️ Missing forYouFeed in response");
-    }
-
     const rawPosts = feed?.posts ?? [];
-
-    console.log("[FEED][FOR_YOU] 📦 Posts received", {
-      count: rawPosts?.length,
-      hasMore: feed?.hasMore,
-      nextCursor: feed?.nextCursor,
-    });
 
     return {
       posts: Array.isArray(rawPosts) ? rawPosts : [],
       nextCursor: feed?.nextCursor ?? undefined,
       hasMore: Boolean(feed?.hasMore),
+      emptyState: feed?.emptyState
+        ? {
+            message: feed.emptyState.message,
+            suggestions: feed.emptyState.suggestions,
+          }
+        : undefined,
     };
   } catch (error) {
     console.error("[FEED][FOR_YOU] ❌ Request failed", error);
@@ -103,34 +94,18 @@ export async function fetchFollowingFeed({
   hasMore: boolean;
   emptyState?: {
     message?: string;
-    suggestions?: { id: string; username: string; bio?: string; followersCount: number }[];
+    suggestions?: { id: string; username: string; displayName?: string | null; bio?: string; followersCount: number }[];
   };
 }> {
   try {
-    console.log("[FEED][FOLLOWING] 🚀 Request start", {
-      cursor: pageParam,
-    });
-
     const data = await graphqlRequest(GET_FOLLOWING_FEED, {
       cursor: pageParam,
       limit: 20,
     });
 
-    console.log("[FEED][FOLLOWING] ✅ Raw response", data);
-
     const feed = data?.followingFeed;
 
-    if (!feed) {
-      console.warn("[FEED][FOLLOWING] ⚠️ Missing followingFeed in response");
-    }
-
     const rawPosts = feed?.posts ?? [];
-
-    console.log("[FEED][FOLLOWING] 📦 Posts received", {
-      count: rawPosts?.length,
-      hasMore: feed?.hasMore,
-      nextCursor: feed?.nextCursor,
-    });
 
     return {
       posts: Array.isArray(rawPosts) ? rawPosts : [],

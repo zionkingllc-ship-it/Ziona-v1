@@ -1,12 +1,25 @@
 import { Category } from "@/types/category";
 import { BibleVerse, CreatePostDraft, MediaItem } from "@/types/createPost";
+import { DISCOVER_CATEGORIES } from "@/constants/discoverCategories";
+import { TEXT_MAX_LENGTH, effectiveLength } from "@/utils/textMeasure";
 
 import { create } from "zustand";
 
 type StartDraftType = "TEXT" | "MEDIA" | "BIBLE";
 
+/**
+ * Default tag ("All") for new drafts so the user never has to pick a category
+ * before posting. They can still change it via the tag selector.
+ * Uses the slug rather than the id: the id comes from the backend and differs
+ * per environment, while the local "All" category always has slug "all".
+ */
+const DEFAULT_CATEGORY =
+  DISCOVER_CATEGORIES.find((c) => c.slug === "all") ?? DISCOVER_CATEGORIES[0];
+
 interface CreatePostState {
   draft: CreatePostDraft | null;
+
+  mediaError: string;
 
   startDraft: (type: StartDraftType, mediaType?: "IMAGE" | "VIDEO") => void;
 
@@ -20,13 +33,17 @@ interface CreatePostState {
 
   setCaption: (caption: string) => void;
 
+  setMediaError: (message: string) => void;
+
   resetDraft: () => void;
 }
 
-const MAX_LENGTH = 500;
+const MAX_LENGTH = TEXT_MAX_LENGTH;
 
 export const useCreatePostStore = create<CreatePostState>((set) => ({
   draft: null,
+
+  mediaError: "",
 
   /* =========================
      START DRAFT
@@ -46,7 +63,7 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
           draft: {
             type: "TEXT",
             text: prevText,
-            category: prevCategory ?? ({} as Category),
+            category: prevCategory?.id ? prevCategory : DEFAULT_CATEGORY,
           },
         };
       }
@@ -59,7 +76,7 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
             type: "MEDIA",
             mediaType,
             media: { items: [] },
-            category: prevCategory ?? ({} as Category),
+            category: prevCategory?.id ? prevCategory : DEFAULT_CATEGORY,
           },
         };
       }
@@ -74,7 +91,9 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
                 : ({} as BibleVerse),
 
             //  NO TEXT IN BIBLE POSTS
-            category: state.draft?.category ?? ({} as Category),
+            category: state.draft?.category?.id
+              ? state.draft.category
+              : DEFAULT_CATEGORY,
           },
         };
       }
@@ -90,7 +109,11 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
     set((state) => {
       if (!state.draft) return state;
 
-      if (text.length > MAX_LENGTH) return state;
+      // Weight newlines as full visual lines so Enter-spam counts against the budget.
+      const verseLen =
+        state.draft.type === "TEXT" ? (state.draft.bibleVerse?.text ?? "") : "";
+      if (effectiveLength(text) + effectiveLength(verseLen) > MAX_LENGTH)
+        return state;
 
       if (state.draft.type === "TEXT") {
         return {
@@ -182,8 +205,14 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
     }),
 
   /* =========================
+     MEDIA ERROR
+  ========================= */
+
+  setMediaError: (message) => set({ mediaError: message }),
+
+  /* =========================
      RESET
   ========================= */
 
-  resetDraft: () => set({ draft: null }),
+  resetDraft: () => set({ draft: null, mediaError: "" }),
 }));

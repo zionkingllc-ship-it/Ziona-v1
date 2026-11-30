@@ -1,10 +1,13 @@
 export type UserProfile = {
   id: string
   username: string
+  displayName?: string | null
   fullName?: string
   bio?: string
+  bioLink?: string
   avatarUrl?: string | null
   location?: string
+  createdAt?: string
   hideLikeCount?: boolean
 
   stats?: {

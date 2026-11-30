@@ -10,6 +10,7 @@ export const POST_FEED_FIELDS = `
   author {
     id
     username
+    displayName
     avatarUrl
   }
   image {
@@ -43,7 +44,6 @@ export const POST_FEED_FIELDS = `
     liked
     saved
     followingAuthor
-    followedByAuthor
     isOwner
   }
 `;
