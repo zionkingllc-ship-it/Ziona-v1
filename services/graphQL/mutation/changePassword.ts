@@ -29,6 +29,28 @@ const REQUEST_PASSWORD_CHANGE_OTP_MUTATION = `
   }
 `;
 
+const ADD_PASSWORD_MUTATION = `
+  mutation AddPassword($password: String!) {
+    addPassword(password: $password) {
+      success
+      message
+      errorCode
+    }
+  }
+`;
+
+export async function addPassword(password: string): Promise<void> {
+  const data = await graphqlRequest(ADD_PASSWORD_MUTATION, { password });
+  const result = data?.addPassword;
+
+  if (!result?.success) {
+    throw new AppError(
+      result?.message || "Failed to add password",
+      { code: result?.errorCode },
+    );
+  }
+}
+
 export async function changePassword(
   currentPassword: string,
   newPassword: string,

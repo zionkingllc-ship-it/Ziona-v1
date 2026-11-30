@@ -39,7 +39,8 @@ const CircleFeedProfileSection = ({ circle, onToggleJoin, joining }: CircleFeedP
         borderColor={colors.primary}
         borderRadius={99}
         paddingVertical={4}
-        style={{ width: 90 }}
+        width={100}
+        height={35}
       />
     </XStack>
   );

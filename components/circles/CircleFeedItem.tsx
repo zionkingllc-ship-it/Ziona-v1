@@ -357,7 +357,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
           {/* ANCHOR QUOTE */}
           {hasAnchorContent ? (
             <Pressable onPress={hasFullRef ? handleAnchorMediaTap : undefined} disabled={!hasFullRef}>
-              <View style={{ width: "100%", alignSelf: "stretch", height: 100, maxHeight: 100, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
+              <View style={{ width: "100%", alignSelf: "stretch", height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
                 <ExpoImage
                   source={resolved?.backgroundImage ? { uri: resolved.backgroundImage } : FALLBACK_ANCHOR_IMAGE}
                   style={{ position: "absolute", inset: 0 }}
@@ -374,7 +374,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
             </Pressable>
           ) : hasAnchorImage ? (
             <Pressable onPress={handleAnchorMediaTap}>
-              <View style={{ height: 100, maxHeight: 100, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
+              <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
                 {!anchorImageError ? (
                   <ExpoImage
                     source={{ uri: anchorImage }}
@@ -392,7 +392,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
             </Pressable>
           ) : hasAnchorVideo ? (
             <Pressable onPress={handleAnchorMediaTap}>
-              <View style={{ height: 100, maxHeight: 100, borderRadius: 12, marginTop: 6, overflow: "hidden", justifyContent: "center", alignItems: "center", gap: 6 }}>
+              <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, overflow: "hidden", justifyContent: "center", alignItems: "center", gap: 6 }}>
                 <ExpoImage
                   source={resolved?.backgroundImage ? { uri: resolved.backgroundImage } : FALLBACK_ANCHOR_IMAGE}
                   style={{ position: "absolute", inset: 0 }}

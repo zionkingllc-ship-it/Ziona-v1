@@ -26,7 +26,9 @@ import { useToggleCircleCommentLike } from "@/hooks/useToggleCircleCommentLike";
 import { useDeleteCircleComment } from "@/hooks/useDeleteCircleComment";
 import { useCirclePostLike } from "@/hooks/useCirclePostLike";
 import { AvatarWithInitials } from "@/components/ui/AvatarWithInitials";
+import { cleanAvatarUrl } from "@/services/utils/cleanAvatarUrl";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useUserProfile } from "@/hooks/useUserProfile";
 import * as ImagePicker from "expo-image-picker";
 import themeColors from "@/constants/colors";
 import SuccessModal from "@/components/ui/modals/successModal";
@@ -97,6 +99,10 @@ export default function CirclePostDetailScreen() {
   const [replyingTo, setReplyingTo] = useState<{ commentId: string; name: string } | null>(null);
   const [mentionSearch, setMentionSearch] = useState<string | null>(null);
   const currentUser = useAuthStore((state) => state.user);
+  // The auth-store user (from /auth/me) may omit the avatar; the profile query
+  // is the reliable source, so prefer it and fall back to the stored user.
+  const { data: myProfile } = useUserProfile(currentUser?.id);
+  const myAvatarUrl = cleanAvatarUrl(myProfile?.avatarUrl ?? currentUser?.avatarUrl);
   const { isJoined } = useCircleMembership(circleId || "");
   const { requireMembership, MembershipModal, isAuthenticated } =
     useRequireCircleMembership(circleId || "", isJoined);
@@ -119,7 +125,8 @@ export default function CirclePostDetailScreen() {
     const lastAtIndex = commentText.lastIndexOf("@");
     if (lastAtIndex !== -1) {
       const textBeforeMention = commentText.slice(0, lastAtIndex);
-      const newText = `${textBeforeMention}@${user.username} `;
+      const handle = user.username || user.displayName || "";
+      const newText = `${textBeforeMention}@${handle} `;
       setCommentText(newText);
     }
     setMentionSearch(null);
@@ -309,9 +316,10 @@ export default function CirclePostDetailScreen() {
             )}
 
             {anchorType && (
-              (anchorContent || anchorTitle) ? (
+              <View style={{ paddingLeft: 50 }}>
+              {(anchorContent || anchorTitle) ? (
                 <Pressable onPress={() => handleAnchorMediaTap()} style={{ width: "100%", alignSelf: "stretch" }}>
-                  <View style={{ width: "100%", alignSelf: "stretch", height: 100, maxHeight: 100, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
+                  <View style={{ width: "100%", alignSelf: "stretch", height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
                     <ExpoImage
                       source={anchorBackgroundImage ? { uri: anchorBackgroundImage } : FALLBACK_ANCHOR_IMAGE}
                       style={StyleSheet.absoluteFillObject}
@@ -333,25 +341,26 @@ export default function CirclePostDetailScreen() {
                 </Pressable>
               ) : anchorType === "image" && anchorMediaUrl && !anchorImageError ? (
                 <Pressable onPress={() => handleAnchorMediaTap()}>
-                  <View style={{ height: 100, maxHeight: 100, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
-                    <ExpoImage source={{ uri: anchorMediaUrl }} style={{ width: "100%", height: 100, borderRadius: 12 }} contentFit="cover" onError={() => setAnchorImageError(true)} />
+                  <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
+                    <ExpoImage source={{ uri: anchorMediaUrl }} style={{ width: "100%", height: "100%", borderRadius: 12 }} contentFit="cover" onError={() => setAnchorImageError(true)} />
                   </View>
                 </Pressable>
               ) : anchorType === "image" && anchorMediaUrl && anchorImageError ? (
                 <Pressable onPress={() => handleAnchorMediaTap()}>
-                  <View style={{ height: 100, maxHeight: 100, borderRadius: 12, marginTop: 6, backgroundColor: "#0B0F2F", justifyContent: "center", alignItems: "center" }}>
+                  <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, backgroundColor: "#0B0F2F", justifyContent: "center", alignItems: "center" }}>
                     <Ionicons name="image-outline" size={28} color="#FFF" />
                     <Text fontFamily="$body" color="#FFF" fontSize={11} marginTop={2}>Image unavailable</Text>
                   </View>
                 </Pressable>
               ) : anchorType === "video" && anchorMediaUrl ? (
                 <Pressable onPress={() => handleAnchorMediaTap()}>
-                  <View style={{ height: 100, borderRadius: 12, marginTop: 6, backgroundColor: "#000", justifyContent: "center", alignItems: "center", gap: 6 }}>
+                  <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, backgroundColor: "#000", justifyContent: "center", alignItems: "center", gap: 6 }}>
                     <Ionicons name="videocam" size={24} color="#FFF" />
                     <Text fontFamily="$body" color="#FFF" fontSize={12}>Tap to view video</Text>
                   </View>
                 </Pressable>
-              ) : null
+              ) : null}
+              </View>
             )}
 
             <XStack gap="$4" paddingTop="$2">
@@ -471,9 +480,9 @@ export default function CirclePostDetailScreen() {
               }
               style={{ paddingVertical: 8 }}
             >
-              {currentUser?.avatarUrl ? (
+              {myAvatarUrl ? (
                 <AvatarWithInitials
-                  uri={currentUser?.avatarUrl}
+                  uri={myAvatarUrl}
                   name={currentUser?.displayName || currentUser?.fullName || currentUser?.username}
                   size={28}
                   failedUris={failedAvatarUrls}

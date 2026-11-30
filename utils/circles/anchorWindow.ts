@@ -22,6 +22,31 @@ export function getAnchorDaysAgo(filter: string): number {
   return match ? parseInt(match[1], 10) : 0;
 }
 
+/**
+ * Whole calendar days between an ISO `YYYY-MM-DD` date and "now", both in UTC.
+ * Returns NaN for an unparseable string.
+ */
+function daysAgoForDate(dateStr: string, now: Date): number {
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return NaN;
+  }
+  const [year, month, day] = parts;
+  const dateMs = Date.UTC(year, month - 1, day);
+  const nowMs = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  return Math.round((nowMs - dateMs) / (24 * 60 * 60 * 1000));
+}
+
+function labelForDaysAgo(daysAgo: number): string {
+  if (daysAgo <= 0) return "Today";
+  if (daysAgo === 1) return "Yesterday";
+  return `${daysAgo} days ago`;
+}
+
 export function utcDateStr(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
@@ -101,21 +126,37 @@ export function getAvailableAnchorFilters(
   anchorDates?: string[] | null,
   now: Date = new Date(),
 ): string[] {
-  const availableDates = new Set<string>();
+  // "Today" is the live anchor — the one still within its 24h window (not
+  // expired) — regardless of the calendar date it was published on. This is the
+  // default selection. Past days come from the dates actually present (the
+  // backend already caps these to the 5-day post-expiry display window).
+  let hasToday = !!activeAnchor;
 
+  const availableDates = new Set<string>();
   for (const date of anchorDates ?? []) {
     if (date) availableDates.add(date);
   }
-
-  const activeDate = getAnchorUtcDate(activeAnchor);
-  if (activeDate) availableDates.add(activeDate);
-
   for (const anchor of pastAnchors ?? []) {
     const date = getAnchorUtcDate(anchor);
     if (date) availableDates.add(date);
   }
 
-  return anchorFilterOptions.filter((option) =>
-    availableDates.has(anchorDateForDaysAgo(getAnchorDaysAgo(option), now)),
-  );
+  const pastDays: { daysAgo: number; label: string }[] = [];
+  for (const date of availableDates) {
+    const daysAgo = daysAgoForDate(date, now);
+    if (!Number.isFinite(daysAgo) || daysAgo < 0) continue;
+    if (daysAgo === 0) {
+      // An anchor published today is live by definition.
+      hasToday = true;
+      continue;
+    }
+    pastDays.push({ daysAgo, label: labelForDaysAgo(daysAgo) });
+  }
+
+  pastDays.sort((a, b) => a.daysAgo - b.daysAgo);
+
+  return [
+    ...(hasToday ? ["Today"] : []),
+    ...pastDays.map((entry) => entry.label),
+  ];
 }

@@ -108,7 +108,10 @@ test("older filters stay available when a newer anchor is present", () => {
   );
 });
 
-test("anchors older than the 5-day window are not offered", () => {
+test("offers every date present in the payloads (the backend owns the 5-day window)", () => {
+  // The client no longer re-filters to a fixed Today..5-days-ago published list;
+  // it offers whatever dates the backend returned (already capped to the 5-day
+  // post-expiry display window).
   const pastAnchors = [6, 7].map((d) => anchor(d));
   assert.deepEqual(
     [
@@ -119,7 +122,58 @@ test("anchors older than the 5-day window are not offered", () => {
         now,
       ),
     ],
+    ["6 days ago", "7 days ago"],
+  );
+});
+
+test("live anchor published yesterday still appears under Today (the default)", () => {
+  // The active anchor was published yesterday but is still within its 24h
+  // window (expires in the future). It must be offered as "Today", not hidden
+  // because its publish date is yesterday.
+  const liveYesterday = anchor(1, {
+    expiresAt: new Date(now.getTime() + 23 * 60 * 60 * 1000).toISOString(),
+  });
+  assert.deepEqual(
+    [
+      ...anchorWindow.getAvailableAnchorFilters(
+        [],
+        liveYesterday,
+        undefined,
+        now,
+      ),
+    ],
+    ["Today"],
+  );
+});
+
+test("no anchors means no filter options", () => {
+  assert.deepEqual(
+    [
+      ...anchorWindow.getAvailableAnchorFilters(
+        [],
+        undefined,
+        undefined,
+        now,
+      ),
+    ],
     [],
+  );
+});
+
+test("expired anchor aired 6 days ago (still within the 5-day post-expiry window) is offered", () => {
+  // anchor(6): published 6 days ago, expired 5 days ago — exactly the case the
+  // old fixed option list dropped, hiding both the filter and the card.
+  const aired6 = anchor(6);
+  assert.deepEqual(
+    [
+      ...anchorWindow.getAvailableAnchorFilters(
+        [aired6],
+        undefined,
+        undefined,
+        now,
+      ),
+    ],
+    ["6 days ago"],
   );
 });
 

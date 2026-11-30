@@ -1,10 +1,20 @@
 import { Category } from "@/types/category";
 import { BibleVerse, CreatePostDraft, MediaItem } from "@/types/createPost";
+import { DISCOVER_CATEGORIES } from "@/constants/discoverCategories";
 import { TEXT_MAX_LENGTH, effectiveLength } from "@/utils/textMeasure";
 
 import { create } from "zustand";
 
 type StartDraftType = "TEXT" | "MEDIA" | "BIBLE";
+
+/**
+ * Default tag ("All") for new drafts so the user never has to pick a category
+ * before posting. They can still change it via the tag selector.
+ * Uses the slug rather than the id: the id comes from the backend and differs
+ * per environment, while the local "All" category always has slug "all".
+ */
+const DEFAULT_CATEGORY =
+  DISCOVER_CATEGORIES.find((c) => c.slug === "all") ?? DISCOVER_CATEGORIES[0];
 
 interface CreatePostState {
   draft: CreatePostDraft | null;
@@ -53,7 +63,7 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
           draft: {
             type: "TEXT",
             text: prevText,
-            category: prevCategory ?? ({} as Category),
+            category: prevCategory?.id ? prevCategory : DEFAULT_CATEGORY,
           },
         };
       }
@@ -66,7 +76,7 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
             type: "MEDIA",
             mediaType,
             media: { items: [] },
-            category: prevCategory ?? ({} as Category),
+            category: prevCategory?.id ? prevCategory : DEFAULT_CATEGORY,
           },
         };
       }
@@ -81,7 +91,9 @@ export const useCreatePostStore = create<CreatePostState>((set) => ({
                 : ({} as BibleVerse),
 
             //  NO TEXT IN BIBLE POSTS
-            category: state.draft?.category ?? ({} as Category),
+            category: state.draft?.category?.id
+              ? state.draft.category
+              : DEFAULT_CATEGORY,
           },
         };
       }

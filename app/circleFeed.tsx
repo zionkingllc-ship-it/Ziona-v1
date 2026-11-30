@@ -38,7 +38,7 @@ import React, {
     useRef,
     useState,
 } from "react";
-import { StatusBar } from "react-native";
+import { BackHandler, StatusBar } from "react-native";
 
 import {
     ActivityIndicator,
@@ -255,6 +255,27 @@ export default function CircleFeedScreen() {
   const router = useRouter();
   const circleId = id || "";
 
+  // Normal back: pop one step to wherever the user came from. Only fall back
+  // to the Circle tab when there is no history (e.g. cold-start deep link).
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.dismissTo("/(tabs)/circle");
+  }, [router]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (router.canGoBack()) return false;
+        handleBack();
+        return true;
+      });
+      return () => sub.remove();
+    }, [handleBack, router]),
+  );
+
   const [filterSort, setFilterSort] = useState<"Trending" | "New">("New");
   const [filterView, setFilterView] = useState<"All" | "My post">("All");
   const userId = useAuthStore((s) => s.user?.id);
@@ -364,9 +385,13 @@ export default function CircleFeedScreen() {
   const [showFixedAnchor, setShowFixedAnchor] = useState(false);
   const anchorStickyThreshold = useRef(0);
   const [anchorSectionHeight, setAnchorSectionHeight] = useState(0);
+  // Compact (#E4C0F1) vs expanded (white + main card) state of the sticky bar.
+  const [anchorExpanded, setAnchorExpanded] = useState(false);
+  const anchorSectionRef = useRef<View>(null);
+  const listContainerRef = useRef<View>(null);
+  const contentOffsetRef = useRef(0);
 
   const [showAnchorDropdown, setShowAnchorDropdown] = useState(false);
-  const [anchorCardVisible, setAnchorCardVisible] = useState(true);
   const lastAnchorRef = useRef<{
     circleId: string;
     anchor: ActiveAnchor;
@@ -504,6 +529,7 @@ export default function CircleFeedScreen() {
 
   const handleScroll = (event: any) => {
     const scrollY = event.nativeEvent.contentOffset.y;
+    contentOffsetRef.current = scrollY;
 
     setShowChevron(scrollY > 200);
 
@@ -517,11 +543,19 @@ export default function CircleFeedScreen() {
     }
 
     if (anchorStickyThreshold.current > 0) {
-      if (scrollY >= anchorStickyThreshold.current && !showFixedAnchor) {
-        setShowFixedAnchor(true);
-        setAnchorCardVisible(true);
-      } else if (scrollY < anchorStickyThreshold.current && showFixedAnchor) {
+      if (scrollY >= anchorStickyThreshold.current) {
+        // Past the main card: show the compact sticky bar. Any scroll while the
+        // bar is expanded collapses it back to compact, so the expanded card
+        // never lingers and the screen stays clean.
+        if (!showFixedAnchor) {
+          setShowFixedAnchor(true);
+          setAnchorExpanded(false);
+        } else if (anchorExpanded) {
+          setAnchorExpanded(false);
+        }
+      } else if (showFixedAnchor) {
         setShowFixedAnchor(false);
+        setAnchorExpanded(false);
       }
     }
   };
@@ -630,23 +664,22 @@ export default function CircleFeedScreen() {
           isJoined={circle.isJoined}
           loading={joining}
           onToggleJoin={() => runGuarded(() => toggleJoin())}
-          onBack={() => router.dismissTo("/(tabs)/circle")}
+          onBack={handleBack}
         />
       </View>
 
       {showFixedAnchor && (
         <View style={styles.fixedAnchor}>
           <YStack paddingHorizontal={16}>
-            <XStack
-              justifyContent="space-between"
-              alignItems="center"
-              backgroundColor={anchorCardVisible ? "#fff" : "#E4C0F180"}
-              padding={10}
-              borderRadius={8}
+            <Pressable
+              onPress={() => setAnchorExpanded((v) => !v)}
+              style={{
+                backgroundColor: anchorExpanded ? "#fff" : "#E4C0F180",
+                padding: 10,
+                borderRadius: 8,
+              }}
             >
-              <Pressable
-                onPress={() => setAnchorCardVisible(!anchorCardVisible)}
-              >
+              <XStack justifyContent="space-between" alignItems="center">
                 <XStack alignItems="flex-start" gap={8}>
                   <Image
                     source={require("@/assets/images/AnchorPin.png")}
@@ -673,20 +706,23 @@ export default function CircleFeedScreen() {
                     </Text>
                   </YStack>
                 </XStack>
-              </Pressable>
-              {hasRecentAnchors && (
-                <TouchableOpacity
-                  style={styles.filterButton}
-                  onPress={() => setShowAnchorDropdown(!showAnchorDropdown)}
-                >
-                  <Text fontFamily="$body" fontSize={11} color={colors.text}>
-                    {anchorFilter}
-                  </Text>
-                  <ChevronDown size={12} color={colors.text} />
-                </TouchableOpacity>
-              )}
-            </XStack>
-            {showAnchorDropdown && (
+                {!anchorExpanded &&
+                  (hasRecentAnchors ? (
+                    <TouchableOpacity
+                      style={styles.filterButton}
+                      onPress={() => setShowAnchorDropdown(!showAnchorDropdown)}
+                    >
+                      <Text fontFamily="$body" fontSize={11} color={colors.text}>
+                        {anchorFilter}
+                      </Text>
+                      <ChevronDown size={12} color={colors.text} />
+                    </TouchableOpacity>
+                  ) : (
+                    <Ionicons name="chevron-down" size={20} color={colors.text} />
+                  ))}
+              </XStack>
+            </Pressable>
+            {showAnchorDropdown && !anchorExpanded && (
               <View style={styles.dropdownContainer}>
                 {availableOptions.map((opt) => (
                   <TouchableOpacity
@@ -712,22 +748,27 @@ export default function CircleFeedScreen() {
                 ))}
               </View>
             )}
-            {displayAnchor && anchorCardVisible && (
-              <AnchorCard
-                anchor={displayAnchor}
-                circleId={circleId}
-                expired={anchorExpired}
-              />
+            {anchorExpanded && (
+              <>
+                {displayAnchor && (
+                  <AnchorCard
+                    anchor={displayAnchor}
+                    circleId={circleId}
+                    expired={anchorExpired}
+                  />
+                )}
+                <CircleFeedFilterRow
+                  filterSort={filterSort}
+                  filterView={filterView}
+                  onPress={() => setShowFilterModal(true)}
+                />
+              </>
             )}
-            <CircleFeedFilterRow
-              filterSort={filterSort}
-              filterView={filterView}
-              onPress={() => setShowFilterModal(true)}
-            />
           </YStack>
         </View>
       )}
 
+      <View ref={listContainerRef} style={{ flex: 1 }}>
       <FlatList
         ref={flatListRef}
         data={displayedPosts}
@@ -763,9 +804,37 @@ export default function CircleFeedScreen() {
 
             {!showFixedAnchor && (
               <YStack
+                ref={anchorSectionRef}
                 onLayout={(e) => {
-                  anchorStickyThreshold.current = e.nativeEvent.layout.y;
+                  // layout.y is relative to the header, but contentOffset.y is
+                  // measured from the top of the scroll content, which begins
+                  // after contentContainerStyle.paddingTop (110). Use it as a
+                  // first estimate so the threshold is never 0.
+                  const headerOffset = 110;
+                  const y = e.nativeEvent.layout.y + headerOffset;
+                  if (y > 0) anchorStickyThreshold.current = y;
                   setAnchorSectionHeight(e.nativeEvent.layout.height);
+                  // Refine to an exact scroll-space threshold using the window
+                  // position of the section relative to the list container, plus
+                  // the live content offset. Both refs are native Views, so
+                  // measureInWindow is available (the FlatList ref is not).
+                  const node = anchorSectionRef.current as any;
+                  const list = listContainerRef.current as any;
+                  if (
+                    node &&
+                    list &&
+                    typeof node.measureInWindow === "function" &&
+                    typeof list.measureInWindow === "function"
+                  ) {
+                    node.measureInWindow((ax: number, ay: number) => {
+                      list.measureInWindow((lx: number, ly: number) => {
+                        const contentY = ay - ly + contentOffsetRef.current;
+                        if (contentY > 0) {
+                          anchorStickyThreshold.current = contentY;
+                        }
+                      });
+                    });
+                  }
                 }}
               >
                 <XStack justifyContent="space-between" alignItems="center">
@@ -854,6 +923,7 @@ export default function CircleFeedScreen() {
           </YStack>
         }
       />
+      </View>
 
       <CircleFeedFilterModal
         visible={showFilterModal}

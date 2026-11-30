@@ -61,7 +61,7 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     useAuthStore.setState({
-      onLogoutNavigate: () => router.replace("/(auth)"),
+      onLogoutNavigate: () => router.replace("/(auth)/login"),
     });
 
     return () => {

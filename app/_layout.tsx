@@ -14,6 +14,11 @@ import config from "@/tamagui.config";
 import { initializeNotificationStore, cleanupNotificationStore } from "@/src/store/notificationStore";
 import { useRootNavigationReady } from "@/hooks/useRootNavigationReady";
 import { NotificationBanner } from "@/src/components/NotificationBanner";
+import { installKeepAwakeRejectionFilter } from "@/utils/suppressKeepAwakeRejection";
+
+// Swallow the benign "Unable to activate keep awake" rejection from
+// expo-video/expo-keep-awake before any video screen mounts.
+installKeepAwakeRejectionFilter();
 
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
@@ -140,6 +145,7 @@ export default function RootLayout() {
                   <Stack.Screen name="postVideoViewer" />
                   <Stack.Screen name="circleVideoViewer" />
                   <Stack.Screen name="circleImageViewer" />
+                  <Stack.Screen name="profileImageViewer" />
                   <Stack.Screen name="posts" />
                   <Stack.Screen name="circlePostComposer" />
                 </Stack>

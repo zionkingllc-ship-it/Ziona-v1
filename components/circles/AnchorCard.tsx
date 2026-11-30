@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
 import type { ActiveAnchor } from "@/constants/circleTypes";
 import { YStack } from "tamagui";
 import React, { useCallback, useEffect, useState } from "react";
@@ -19,8 +19,14 @@ interface AnchorCardProps {
 
 const FALLBACK_IMAGE = require("@/assets/images/anchorBgImage.jpg");
 
+const CARD_HEIGHT = 190;
+
 export default function AnchorCard({ anchor, disabled = false, circleId, expired = false, isEmpty = false }: AnchorCardProps) {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  // Card fills the padded feed container (16pt each side); the text area adds
+  // 24pt insets each side, so the preview width tracks the real card width.
+  const previewContentWidth = Math.max(0, windowWidth - 32 - 48);
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
 
@@ -38,7 +44,7 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
         (1000 * 60 * 60 * 24);
       if (daysSinceExpiry > 5) return;
     }
-    
+
     if (anchor.id) markAnchorViewed(anchor.id);
 
     setLoading(true);
@@ -69,19 +75,24 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
       ...(anchor.bibleText ? { bibleText: anchor.bibleText } : {}),
     });
     router.push(`/(tabs)/circle/anchorUnifiedView?${qs.toString()}` as any);
-    
+
     setTimeout(() => setLoading(false), 500);
   }, [disabled, loading, anchor, router, circleId, isEmpty, expired]);
 
   if (isEmpty) {
     return (
       <View style={styles.container}>
-        <View style={[styles.imageWrapper, {
-          backgroundColor: "#E5E5E5",
-          justifyContent: "center",
-          alignItems: "center",
-          borderRadius: 10,
-        }]}>
+        <View
+          style={[
+            styles.imageWrapper,
+            {
+              backgroundColor: "#E5E5E5",
+              justifyContent: "center",
+              alignItems: "center",
+              borderRadius: 10,
+            },
+          ]}
+        >
           <Text style={{ fontSize: 14, color: "#999", fontWeight: "500" }}>No anchor</Text>
         </View>
       </View>
@@ -93,7 +104,7 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
 
   const previewText = anchor!.anchorText || anchor!.content || anchor!.bibleText || anchor!.bibleReference || "";
   const strippedPreview = previewText.replace(/<[^>]+>/g, "").trim();
-  const truncatedPreview = strippedPreview.length > 60 ? strippedPreview.slice(0, 60) + "..." : strippedPreview;
+  const truncatedPreview = strippedPreview.length > 90 ? strippedPreview.slice(0, 90) + "..." : strippedPreview;
 
   const remoteImageUri = getAnchorPreviewImage(anchor);
 
@@ -101,8 +112,8 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
   const showVideoOverlay = !hasText && hasVideo;
 
   return (
-    <TouchableOpacity 
-      style={styles.container} 
+    <TouchableOpacity
+      style={styles.container}
       onPress={handlePress}
       disabled={disabled || loading}
       activeOpacity={0.7}
@@ -144,7 +155,7 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
 
           {showVideoOverlay && (
             <View style={styles.playOverlay}>
-              <Ionicons name="play-circle" size={28} color="#FFF" />
+              <Ionicons name="play-circle" size={32} color="#FFF" />
             </View>
           )}
 
@@ -152,7 +163,7 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
             <View style={styles.textArea}>
               <AnchorHtmlText
                 html={truncatedPreview}
-                contentWidth={300}
+                contentWidth={previewContentWidth}
                 baseStyle={styles.previewText}
               />
             </View>
@@ -176,14 +187,16 @@ export default function AnchorCard({ anchor, disabled = false, circleId, expired
 const styles = StyleSheet.create({
   container: {
     marginTop: 12,
+    width: "100%",
+    height: CARD_HEIGHT,
     borderRadius: 10,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "rgba(0,0,0,0.1)",
-    minHeight: 130,
+    alignSelf: "stretch",
   },
   loadingContainer: {
-    height: 130,
+    height: CARD_HEIGHT,
     width: "100%",
     justifyContent: "center",
     alignItems: "center",
@@ -191,7 +204,7 @@ const styles = StyleSheet.create({
   },
   imageWrapper: {
     position: "relative",
-    height: 130,
+    height: CARD_HEIGHT,
     width: "100%",
   },
   image: {
@@ -222,7 +235,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    padding: 8,
+    padding: 10,
   },
   playOverlay: {
     position: "absolute",
@@ -235,18 +248,18 @@ const styles = StyleSheet.create({
   },
   textArea: {
     position: "absolute",
-    top: 14,
+    top: 30,
     left: 24,
     right: 24,
-    bottom: 8,
+    bottom: 24,
     justifyContent: "center",
     alignItems: "center",
   },
   previewText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "400",
     color: "#FFF",
-    lineHeight: 20,
+    lineHeight: 22,
     textAlign: "center",
   },
   bottomRow: {
@@ -255,7 +268,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: "center",
-    padding: 8,
+    padding: 10,
     zIndex: 5,
   },
   label: {

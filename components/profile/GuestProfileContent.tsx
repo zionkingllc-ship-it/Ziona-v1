@@ -1,5 +1,6 @@
 import PostThumbnail from "@/components/discover/PostThumbnail";
 import Header from "@/components/layout/header";
+import ShareModal from "@/components/ui/modals/ShareModal";
 import CenteredMessage from "@/components/ui/CenteredMessage";
 import AuthPrompt from "@/components/ui/AuthPrompt";
 import colors from "@/constants/colors";
@@ -12,6 +13,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { usePostActionsStore } from "@/store/usePostActionStore";
 import { queryClient } from "@/lib/queryClient";
 import { router, useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 
 function getColorFromName(name?: string): string {
@@ -23,8 +25,20 @@ function getColorFromName(name?: string): string {
   const colors = ["#7A2E8A", "#4A90A4", "#E58E26", "#2E8A6A", "#8A4A2E", "#4A2E8A"];
   return colors[Math.abs(hash) % colors.length];
 }
+
+function formatDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
 import {
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   TouchableOpacity,
@@ -45,6 +59,9 @@ export default function GuestProfileContent({ userId, onBack }: Props) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const followedUsers = usePostActionsStore((s) => s.followedUsers);
   const { mutate: toggleFollow, isPending: isFollowPending } = useToggleFollow();
+  const [shareVisible, setShareVisible] = useState(false);
+
+  const shareIcon = require("@/assets/images/shareIcon.jpg");
 
   const {
     posts = [],
@@ -168,33 +185,56 @@ export default function GuestProfileContent({ userId, onBack }: Props) {
       style={{ flex: 1, backgroundColor: colors.white }}
       edges={["top", "left", "right"]}
     >
-      <Header heading={profile?.username ? `@${profile.username}` : "Profile"} onBackPress={handleBack} />
+      <XStack alignItems="center" paddingLeft={20} paddingRight={10} minHeight={48}>
+        <View style={{ flex: 1 }}>
+          <Header heading={profile?.username ? `@${profile.username}` : "Profile"} onBackPress={handleBack} />
+        </View>
+        <TouchableOpacity
+          onPress={() => setShareVisible(true)}
+          hitSlop={8}
+          accessibilityLabel="Share profile"
+          style={{ marginLeft: 8 }}
+        >
+          <Image source={shareIcon} width={24} height={24} resizeMode="contain" />
+        </TouchableOpacity>
+      </XStack>
 
       <YStack width={"100%"} padding={20}>
         <XStack width={"100%"} justifyContent="space-between" alignItems="flex-start">
           <YStack style={{ flex: 1 }} alignItems="flex-start" alignSelf="flex-start">
-            {profileAvatarSource ? (
-              <Image
-                source={profileAvatarSource}
-                style={{ width: 80, height: 80, borderRadius: 40 }}
-                onError={() => setProfileAvatarSource(null)}
-              />
-            ) : (
-              <View
-                style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                  backgroundColor: getColorFromName(profile?.username),
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text color="white" fontSize={"$4"} fontWeight="600">
-                  {initials}
-                </Text>
-              </View>
-            )}
+            <Pressable
+              disabled={!profileAvatarSource}
+              onPress={() =>
+                profileAvatarSource &&
+                router.push({
+                  pathname: "/profileImageViewer",
+                  params: { url: profileAvatarSource.uri },
+                })
+              }
+            >
+              {profileAvatarSource ? (
+                <Image
+                  source={profileAvatarSource}
+                  style={{ width: 80, height: 80, borderRadius: 40 }}
+                  onError={() => setProfileAvatarSource(null)}
+                />
+              ) : (
+                <View
+                  style={{
+                    width: 80,
+                    height: 80,
+                    borderRadius: 40,
+                    backgroundColor: getColorFromName(profile?.username),
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text color="white" fontSize={"$4"} fontWeight="600">
+                    {initials}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
 
             <Text fontFamily={"$body"} fontSize={"$5"} fontWeight="600" marginTop={10} numberOfLines={2} ellipsizeMode="tail" style={{ flexShrink: 1 }}>
               {profile?.displayName || profile?.fullName || profile?.username || ""}
@@ -226,6 +266,25 @@ export default function GuestProfileContent({ userId, onBack }: Props) {
         <Text fontFamily={"$body"} fontSize={13} color={colors.gray} fontWeight={"400"} marginTop={10}>
           {profile?.bio || "No bio yet"}
         </Text>
+
+        <YStack gap={6} marginTop={10}>
+          {profile?.location ? (
+            <XStack alignItems="center" gap={6}>
+              <Ionicons name="location-outline" size={16} color={colors.gray} />
+              <Text fontFamily={"$body"} fontSize={13} color={colors.gray}>
+                {profile.location}
+              </Text>
+            </XStack>
+          ) : null}
+          {profile?.createdAt ? (
+            <XStack alignItems="center" gap={6}>
+              <Ionicons name="calendar-outline" size={16} color={colors.gray} />
+              <Text fontFamily={"$body"} fontSize={13} color={colors.gray}>
+                Joined {formatDate(profile.createdAt)}
+              </Text>
+            </XStack>
+          ) : null}
+        </YStack>
       </YStack>
 
       <XStack width={"100%"} paddingVertical={10}  borderTopColor={colors.border}>
@@ -293,6 +352,12 @@ export default function GuestProfileContent({ userId, onBack }: Props) {
           />
         )}
       </YStack>
+
+      <ShareModal
+        visible={shareVisible}
+        onClose={() => setShareVisible(false)}
+        userId={userId}
+      />
     </SafeAreaView>
   );
 }

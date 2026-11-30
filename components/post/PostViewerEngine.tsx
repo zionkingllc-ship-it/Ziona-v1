@@ -14,6 +14,7 @@ import colors from "@/constants/colors";
 
 type Props = {
   posts: FeedItem[];
+  loop?: boolean;
   initialIndex?: number;
   containerHeight: number;
   containerWidth: number;
@@ -31,6 +32,7 @@ type Props = {
 
 function PostViewerEngineComponent({
   posts,
+  loop = true,
   initialIndex = 0,
   containerHeight,
   containerWidth,
@@ -55,6 +57,7 @@ function PostViewerEngineComponent({
 
   const mergedPosts = useMemo(() => {
     if (!posts?.length) return [];
+    if (!loop) return posts;
     // Triple the array for endless looping
     const tripled = [...posts, ...posts, ...posts];
     // Safety: deduplicate when all items are the same post (e.g. single-post sources)
@@ -63,18 +66,16 @@ function PostViewerEngineComponent({
       return posts;
     }
     return tripled;
-  }, [posts]);
+  }, [loop, posts]);
 
-  // Start at the actual first copy when opening from the top (initialIndex 0),
-  // so no mid-array scroll/jump is needed → avoids the black flicker on feed
-  // load/switch. Only jump into the middle copy when targeting a specific post
-  // (viewer opening a post mid-feed); onMomentumScrollEnd normalizes position
-  // into the middle copy after the first scroll.
+  // Start at the actual first item when opening from the top (initialIndex 0),
+  // so no mid-array scroll/jump is needed. In loop mode, target a post in the
+  // middle copy to leave room for scrolling in either direction.
   const startIndex =
     mergedPosts.length <= 1
       ? 0
       : (initialIndex ?? 0) > 0
-        ? origLength + (initialIndex ?? 0)
+        ? (loop ? origLength : 0) + (initialIndex ?? 0)
         : 0;
 
   const extraData = useMemo(() => ({
@@ -226,7 +227,7 @@ function PostViewerEngineComponent({
   // pull to refresh. Move them to the real top; the content does not change.
   const snapToFeedTopIfLoopStart = useCallback(
     (offsetY: number) => {
-      if (!onRefresh || !origLength || !containerHeight) return false;
+      if (!loop || !onRefresh || !origLength || !containerHeight) return false;
       const index = Math.round(offsetY / containerHeight);
       if (index > 0 && index < mergedPosts.length && index % origLength === 0) {
         flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -236,7 +237,7 @@ function PostViewerEngineComponent({
       }
       return false;
     },
-    [onRefresh, origLength, containerHeight, mergedPosts],
+    [loop, onRefresh, origLength, containerHeight, mergedPosts],
   );
 
   const onScrollBeginDrag = useCallback(
@@ -263,7 +264,7 @@ function PostViewerEngineComponent({
     if (!origLength) return;
     const offsetY = e.nativeEvent.contentOffset.y;
     const currentIndex = Math.round(offsetY / containerHeight);
-    const snapped = snapToFeedTopIfLoopStart(offsetY);
+    const snapped = loop ? snapToFeedTopIfLoopStart(offsetY) : false;
 
     if (!snapped && currentIndex >= 0 && currentIndex < mergedPosts.length) {
       const currentItem = mergedPosts[currentIndex];
@@ -271,7 +272,7 @@ function PostViewerEngineComponent({
       setPausedPostId(null);
     }
 
-    if (currentIndex >= origLength * 2) {
+    if (loop && currentIndex >= origLength * 2) {
       // Fetch next page on loop
       if (hasNextPage && !isFetchingNextPage && fetchNextPage) {
         fetchNextPage();
@@ -289,7 +290,12 @@ function PostViewerEngineComponent({
         }
       }
     }
-  }, [origLength, containerHeight, hasNextPage, isFetchingNextPage, fetchNextPage, mergedPosts, snapToFeedTopIfLoopStart]);
+  }, [loop, origLength, containerHeight, hasNextPage, isFetchingNextPage, fetchNextPage, mergedPosts, snapToFeedTopIfLoopStart]);
+
+  const onEndReached = useCallback(() => {
+    if (loop || !hasNextPage || isFetchingNextPage || !fetchNextPage) return;
+    fetchNextPage();
+  }, [loop, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const keyExtractor = useCallback((item: FeedItem, index: number) => `${item.id}-${index}`, []);
 
@@ -318,6 +324,8 @@ function PostViewerEngineComponent({
         onViewableItemsChanged={onViewableItemsChanged}
         onScrollBeginDrag={onScrollBeginDrag}
         onMomentumScrollEnd={onMomentumScrollEnd}
+        onEndReached={loop ? undefined : onEndReached}
+        onEndReachedThreshold={1}
         showsVerticalScrollIndicator={false}
         scrollsToTop={false}
         scrollEventThrottle={16}

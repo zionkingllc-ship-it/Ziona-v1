@@ -6,13 +6,13 @@ import { usePostComments } from "@/hooks/usePostComments";
 import { useToggleCommentLike } from "@/hooks/useToggleCommentLike";
 import { useCommentReplies, useReplyLike } from "@/hooks/useCommentReplies";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
-import GuestProfileContent from "@/components/profile/GuestProfileContent";
 import MentionText from "./MentionText";
 import { MentionSuggestions } from "./MentionSuggestions";
 import CommentInputBar from "./CommentInputBar";
 import { Heart } from "@tamagui/lucide-icons";
 import { Ionicons } from "@expo/vector-icons";
 import { Comment, deleteComment as deleteCommentService } from "@/services/graphQL/mutation/actions/comments";
+import { cleanAvatarUrl } from "@/services/utils/cleanAvatarUrl";
 import { reportContent, ReportReason } from "@/services/graphQL/mutation/actions/report";
 import { patchCommentCountAcrossQueries } from "@/services/graphQL/queries/actions/commentCache";
 import OptionsModal from "@/components/ui/modals/OptionsModal";
@@ -51,6 +51,8 @@ type Props = {
 interface MentionUser {
   id: string;
   username: string;
+  displayName?: string | null;
+  fullName?: string | null;
   avatarUrl?: string | null;
 }
 
@@ -67,7 +69,6 @@ type MenuTarget =
 
 export function CommentsSheet({ visible, onClose, postId }: Props) {
   const { requireAuth, AuthModal } = useRequireAuth();
-  const [viewingUserId, setViewingUserId] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
   // iOS only: the send tap can blur the field, so any blur during the send
   // window is immediately undone, and a dropped keyboard is re-opened after
@@ -89,11 +90,15 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
     }
   }, []);
   const goToProfile = useCallback((userId: string) => {
-    // Deliberate handoff: an overlay is about to cover the sheet.
+    // Open the full-screen guest profile route so the profile fills the screen
+    // and its picture viewer works (an in-sheet overlay can't do either).
     disarmFocusGuard();
     inputRef.current?.blur();
-    requireAuth(() => setViewingUserId(userId));
-  }, [requireAuth, disarmFocusGuard]);
+    requireAuth(() => {
+      onClose();
+      router.push(`/guest?userId=${userId}`);
+    });
+  }, [requireAuth, disarmFocusGuard, onClose]);
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
@@ -218,7 +223,8 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
     const lastAtIndex = inputValue.lastIndexOf("@");
     if (lastAtIndex !== -1) {
       const textBeforeMention = inputValue.slice(0, lastAtIndex);
-      const newText = `${textBeforeMention}@${user.username} `;
+      const handle = user.username || user.displayName || "";
+      const newText = `${textBeforeMention}@${handle} `;
       setInputValue(newText);
     }
     setMentionSearch(null);
@@ -457,7 +463,7 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
               <MentionSuggestions
                 searchText={mentionSearch}
                 onSelectUser={handleSelectUser}
-                onViewProfile={(user) => requireAuth(() => router.push(`/guest?userId=${user.id}`))}
+                onViewProfile={(user) => goToProfile(user.id)}
               />
             )}
 
@@ -476,12 +482,6 @@ export function CommentsSheet({ visible, onClose, postId }: Props) {
           </YStack>
         </View>
       </View>
-
-      {viewingUserId && (
-        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, backgroundColor: colors.white }}>
-          <GuestProfileContent userId={viewingUserId} onBack={() => setViewingUserId(null)} />
-        </View>
-      )}
 
       <OptionsModal
         visible={!!menuTarget}
@@ -606,7 +606,7 @@ function CommentItem({
         <XStack gap="$2" flex={1}>
           <Pressable onPress={() => comment.user?.id && onViewProfile(comment.user.id)}>
             <AvatarWithInitials
-              uri={comment.user?.avatarUrl}
+              uri={cleanAvatarUrl(comment.user?.avatarUrl)}
               name={comment.user?.displayName || comment.user?.username}
               size={36}
               failedUris={failedAvatarUrls}
@@ -621,7 +621,12 @@ function CommentItem({
               <Text color="#999" fontFamily="$body" fontSize={11}>{formatDate(comment.createdAt)}</Text>
             </XStack>
 
-            <MentionText text={displayText} mentionMap={mentionMap} fontSize={13} />
+            <MentionText
+              text={displayText}
+              mentionMap={mentionMap}
+              fontSize={13}
+              onPressMention={onViewProfile}
+            />
 
             {shouldTruncate && !isExpanded && (
               <TouchableOpacity onPress={() => setExpandedComments((prev) => new Set([...prev, comment.id]))}>
@@ -718,7 +723,7 @@ function ReplyItem({
     <XStack gap="$2" marginTop="$2" alignItems="flex-start">
       <Pressable onPress={() => reply.user?.id && onViewProfile(reply.user.id)}>
         <AvatarWithInitials
-          uri={reply.user?.avatarUrl}
+          uri={cleanAvatarUrl(reply.user?.avatarUrl)}
           name={reply.user?.displayName || reply.user?.username}
           size={28}
           failedUris={failedAvatarUrls}
@@ -732,7 +737,12 @@ function ReplyItem({
           </Pressable>
           <Text color="#999" fontFamily="$body" fontSize={10}>{formatDate(reply.createdAt)}</Text>
         </XStack>
-        <MentionText text={reply.text} mentionMap={mentionMap} fontSize={12} />
+        <MentionText
+          text={reply.text}
+          mentionMap={mentionMap}
+          fontSize={12}
+          onPressMention={onViewProfile}
+        />
       </YStack>
       <Pressable onPress={toggleLike}>
         {reply.viewerState?.liked ? (

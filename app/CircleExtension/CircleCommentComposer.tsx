@@ -400,12 +400,15 @@ export default function CircleCommentComposer({
             style={{
               marginTop: 12,
               marginLeft: 30,
+              width: 293,
+              height: 54,
+              minHeight: 54,
+              maxHeight: 54,
               borderRadius: 12,
               overflow: "hidden",
-              height: 100,
-              maxHeight: 100,
               position: "relative",
               justifyContent: "center",
+              alignSelf: "flex-end",
             }}
           >
             {hasAnchorPreviewText ? (
@@ -422,12 +425,12 @@ export default function CircleCommentComposer({
                 <View style={StyleSheet.absoluteFillObject} backgroundColor="rgba(0,0,0,0.5)" />
                 <AnchorHtmlText
                   html={anchorPreviewText}
-                  contentWidth={width - 90}
-                  numberOfLines={2}
+                  contentWidth={293 - 24}
+                  numberOfLines={1}
                   baseStyle={{
-                    fontSize: 14,
+                    fontSize: 12,
                     color: "#F2EDF4",
-                    lineHeight: 20,
+                    lineHeight: 16,
                     paddingHorizontal: 12,
                   }}
                 />
@@ -450,8 +453,8 @@ export default function CircleCommentComposer({
                   resizeMode="cover"
                 />
                 <View style={StyleSheet.absoluteFillObject} backgroundColor="rgba(0,0,0,0.55)" />
-                <Ionicons name="videocam" size={24} color="#FFF" />
-                <Text style={{ color: "#FFF", fontSize: 11 }}>Tap to view video</Text>
+                <Ionicons name="videocam" size={18} color="#FFF" />
+                <Text style={{ color: "#FFF", fontSize: 9 }}>Tap to view video</Text>
               </View>
             ) : null}
           </Pressable>
@@ -584,7 +587,7 @@ export default function CircleCommentComposer({
         <Pressable onPress={handleSend} disabled={posting || blocked} style={{ paddingVertical: 8 }}>
           <View
             style={{
-              backgroundColor: !blocked && (text.trim() || image || video) && !posting ? "#6C2BD9" : "#CCC",
+              backgroundColor: !blocked && (text.trim() || image || video) && !posting ? colors.primary : "#CCC",
               paddingHorizontal: 14,
               paddingVertical: 6,
               borderRadius: 20,

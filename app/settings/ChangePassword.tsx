@@ -3,13 +3,14 @@ import { KeyboardAvoidingWrapper } from "@/components/layout/KeyboardAvoidingWra
 import { SimpleButton } from "@/components/ui/centerTextButton";
 import SuccessModal from "@/components/ui/modals/successModal";
 import { TextInputWithIcon } from "@/components/ui/TextInputWithIcon";
-import OtpContainer from "@/components/auth/OtpContainer";
 import colors from "@/constants/colors";
 import {
+  useAddPassword,
   useChangePassword,
   useRequestPasswordChangeOtp,
 } from "@/hooks/useAccountSettings";
 import { useAuthStore } from "@/store/useAuthStore";
+import { usePasswordChangeStore } from "@/store/usePasswordChangeStore";
 import { getNetworkModalCopy } from "@/utils/network/getNetworkModalCopy";
 import { AppError, getErrorMessage } from "@/utils/error";
 import { Eye, EyeClosed } from "@tamagui/lucide-icons";
@@ -18,19 +19,19 @@ import { useState } from "react";
 import { Text, XStack, YStack, View } from "tamagui";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const OTP_LENGTH = 6;
-const OTP_ERROR_CODES = new Set([
-  "INVALID_OTP",
-  "OTP_EXPIRED",
-  "OTP_VALIDATION_FAILED",
-  "MAX_ATTEMPTS_REACHED",
-]);
-
 export default function ChangePasswordScreen() {
   const changePassword = useChangePassword();
+  const addPassword = useAddPassword();
   const requestOtp = useRequestPasswordChangeOtp();
   const clearSession = useAuthStore((state) => state.clearSession);
+  const hasPassword = useAuthStore((state) => state.user?.hasPassword);
+  // OAuth-only accounts (Google sign-in) have no password yet: don't ask for a
+  // current password — they're setting their first one here.
+  const isAddMode = hasPassword === false;
+  const currentRequired = !isAddMode;
   const router = useRouter();
+  const setPendingChange = usePasswordChangeStore((s) => s.set);
+
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -45,24 +46,23 @@ export default function ChangePasswordScreen() {
   const [errorModalMessage, setErrorModalMessage] = useState("An error occurred. Please try again.");
 
   const [modalVisible, setModalVisible] = useState(false);
-
-  const [otpRequired, setOtpRequired] = useState(false);
-  const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
-  const [otpNotice, setOtpNotice] = useState("");
+  // Capture the mode at submit time. A successful add flips `hasPassword` to
+  // true (so the screen becomes "change password" for next time), but the
+  // success modal must keep the add-mode copy/behavior.
+  const [successIsAdd, setSuccessIsAdd] = useState(false);
 
   const hasLength = newPassword.length >= 8 && newPassword.length <= 20;
   const hasLetterAndNumber = /[A-Za-z]/.test(newPassword) && /\d/.test(newPassword);
   const hasSpecial = /[!@#$%^&*()_+\-=\[\]{}|;:,.<>?]/.test(newPassword);
   const passwordsMatch = newPassword === confirmPassword;
-  const otpComplete = otpDigits.every((digit) => digit !== "");
 
   const isValid =
-    currentPassword.length > 0 &&
+    (!currentRequired || currentPassword.length > 0) &&
     hasLength &&
     hasLetterAndNumber &&
     hasSpecial &&
     passwordsMatch;
-  const canSubmit = isValid && (!otpRequired || otpComplete);
+  const canSubmit = isValid;
 
   const showErrorModal = (title: string, message: string) => {
     setErrorModalTitle(title);
@@ -70,51 +70,57 @@ export default function ChangePasswordScreen() {
     setErrorModalVisible(true);
   };
 
+  const resetFields = () => {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+
   const handleSubmit = async () => {
     if (!canSubmit || changePassword.isPending) return;
 
     setError("");
 
-    try {
-      await changePassword.mutateAsync({
-        currentPassword,
-        newPassword,
-        otpCode: otpRequired ? otpDigits.join("") : undefined,
-      });
+    // Add-first-password (OAuth-only): no OTP, no current password.
+    if (isAddMode) {
+      try {
+        setSuccessIsAdd(true);
+        await addPassword.mutateAsync(newPassword);
+        setModalVisible(true);
+        resetFields();
+      } catch (e: any) {
+        const feedback = getNetworkModalCopy(
+          e,
+          getErrorMessage(e) || "Failed to add password",
+        );
+        showErrorModal(
+          feedback.title || "Error",
+          feedback.message || "An error occurred. Please try again.",
+        );
+      }
+      return;
+    }
 
+    // Change password: try first without a code. If the backend requires an
+    // email OTP, move to the dedicated verification screen (the code is NOT
+    // collected on this page).
+    try {
+      setSuccessIsAdd(false);
+      await changePassword.mutateAsync({ currentPassword, newPassword });
       setModalVisible(true);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setOtpDigits(Array(OTP_LENGTH).fill(""));
+      resetFields();
     } catch (e: any) {
       const errorCode = e instanceof AppError ? e.code : undefined;
 
       if (errorCode === "OTP_REQUIRED") {
+        setPendingChange({ currentPassword, newPassword });
+        // Send the code; the verification page can also resend if needed.
         try {
-          const result = await requestOtp.mutateAsync();
-          setOtpRequired(true);
-          setOtpDigits(Array(OTP_LENGTH).fill(""));
-          setOtpNotice(
-            result?.message || "Enter the verification code sent to your email.",
-          );
-          setError("");
-        } catch (otpError: any) {
-          const feedback = getNetworkModalCopy(
-            otpError,
-            getErrorMessage(otpError) || "Failed to send verification code",
-          );
-          showErrorModal(
-            feedback.title || "Error",
-            feedback.message || "An error occurred. Please try again.",
-          );
+          await requestOtp.mutateAsync();
+        } catch {
+          // Non-fatal — the verify page offers "Resend code".
         }
-        return;
-      }
-
-      if (errorCode && OTP_ERROR_CODES.has(errorCode)) {
-        setError(getErrorMessage(e) || "The verification code is invalid or expired.");
-        setOtpDigits(Array(OTP_LENGTH).fill(""));
+        router.push("/settings/VerifyPasswordOtp");
         return;
       }
 
@@ -131,44 +137,37 @@ export default function ChangePasswordScreen() {
 
   const handleSuccessClose = async () => {
     setModalVisible(false);
+    // Adding a first password does not sign the user out; just go back.
+    if (successIsAdd) {
+      router.back();
+      return;
+    }
     await clearSession();
     router.replace("/(auth)");
-  };
-
-  const resendCode = async () => {
-    if (requestOtp.isPending) return;
-    try {
-      const result = await requestOtp.mutateAsync();
-      setOtpDigits(Array(OTP_LENGTH).fill(""));
-      setOtpNotice(
-        result?.message || "A new verification code was sent to your email.",
-      );
-      setError("");
-    } catch (e: any) {
-      setError(getErrorMessage(e) || "Failed to resend verification code.");
-    }
   };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }}>
       <KeyboardAvoidingWrapper>
-        <Header heading="Change password" />
+        <Header heading={isAddMode ? "Add a password" : "Change password"} />
 
         <YStack padding="$4" gap="$4" marginTop="$4">
-          <TextInputWithIcon
-            value={currentPassword}
-            placeholder="Enter current password"
-            headingText="Current Password"
-            secureTextEntry={!showCurrent}
-            isValid={error ? false : undefined}
-            onChangeText={(t) => {
-              setCurrentPassword(t);
-              setError("");
-            }}
-            endIcon={showCurrent ? <Eye size={20} /> : <EyeClosed size={20} />}
-            endIconVisible={currentPassword.length > 0}
-            onEndIconPress={() => setShowCurrent((p) => !p)}
-          />
+          {currentRequired ? (
+            <TextInputWithIcon
+              value={currentPassword}
+              placeholder="Enter current password"
+              headingText="Current Password"
+              secureTextEntry={!showCurrent}
+              isValid={error ? false : undefined}
+              onChangeText={(t) => {
+                setCurrentPassword(t);
+                setError("");
+              }}
+              endIcon={showCurrent ? <Eye size={20} /> : <EyeClosed size={20} />}
+              endIconVisible={currentPassword.length > 0}
+              onEndIconPress={() => setShowCurrent((p) => !p)}
+            />
+          ) : null}
 
           {error ? (
             <Text fontFamily="$body" fontWeight="400" color={colors.DEBIT_RED} fontSize={12}>
@@ -223,65 +222,31 @@ export default function ChangePasswordScreen() {
             />
           </YStack>
 
-          {otpRequired ? (
-            <YStack gap="$2" marginTop="$3">
-              <Text fontFamily="$body" fontWeight="500" color={colors.black} textAlign="center">
-                Enter verification code
-              </Text>
-              <Text
-                fontFamily="$body"
-                fontWeight="400"
-                fontSize={12}
-                color={colors.gray}
-                textAlign="center"
+          {!isAddMode && (
+            <XStack alignItems="center" gap="$2" marginTop="$3">
+              <View
+                width={18}
+                height={18}
+                borderRadius={4}
+                backgroundColor={colors.SUCCESS_GREEN}
+                justifyContent="center"
+                alignItems="center"
               >
-                {otpNotice}
-              </Text>
-              <OtpContainer
-                length={OTP_LENGTH}
-                value={otpDigits}
-                onChange={(value) => {
-                  setOtpDigits(value);
-                  setError("");
-                }}
-              />
-              <Text
-                onPress={resendCode}
-                fontFamily="$body"
-                fontWeight="500"
-                fontSize={13}
-                color={colors.primary}
-                textAlign="center"
-                marginTop="$2"
-              >
-                {requestOtp.isPending ? "Sending..." : "Resend code"}
-              </Text>
-            </YStack>
-          ) : null}
+                <Text fontFamily="$body" fontWeight="400" color={colors.white} fontSize={12}>
+                  ✓
+                </Text>
+              </View>
 
-          <XStack alignItems="center" gap="$2" marginTop="$3">
-            <View
-              width={18}
-              height={18}
-              borderRadius={4}
-              backgroundColor={colors.SUCCESS_GREEN}
-              justifyContent="center"
-              alignItems="center"
-            >
-              <Text fontFamily="$body" fontWeight="400" color={colors.white} fontSize={12}>
-                ✓
+              <Text fontFamily="$body" fontSize={13} fontWeight="400" color={colors.secondaryGray} flex={1}>
+                All devices will be signed out for security after the password changes.
               </Text>
-            </View>
-
-            <Text fontFamily="$body" fontSize={13} fontWeight="400" color={colors.secondaryGray} flex={1}>
-              All devices will be signed out for security after the password changes.
-            </Text>
-          </XStack>
+            </XStack>
+          )}
 
           <SimpleButton
-            text="Change password"
-            loading={changePassword.isPending || requestOtp.isPending}
-            disabled={!canSubmit || requestOtp.isPending}
+            text={isAddMode ? "Add a password" : "Change password"}
+            loading={isAddMode ? addPassword.isPending : changePassword.isPending}
+            disabled={!canSubmit}
             color={canSubmit ? colors.primary : colors.inactiveButton}
             textColor={colors.white}
             onPress={handleSubmit}
@@ -291,11 +256,15 @@ export default function ChangePasswordScreen() {
         <SuccessModal
           visible={modalVisible}
           onClose={handleSuccessClose}
-          title="Password updated"
-          message="Your password has been changed. Sign in again with your new password."
+          title={successIsAdd ? "Password added" : "Password updated"}
+          message={
+            successIsAdd
+              ? "You can now sign in with your email and password."
+              : "Your password has been changed. Sign in again with your new password."
+          }
           type="success"
           withButton
-          buttonText="Sign in"
+          buttonText={successIsAdd ? "Done" : "Sign in"}
           onButtonPress={handleSuccessClose}
         />
 

@@ -93,7 +93,7 @@ module.exports = {
   expo: {
     name: variant.appName,
     slug: variant.slug,
-    version: "1.0.5",
+    version: "1.0.6",
     scheme: variant.scheme,
     // Carried from app.json (deduplicated & cleaned)
     icon: "./assets/images/icon.png",
@@ -145,6 +145,7 @@ module.exports = {
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.POST_NOTIFICATIONS",
+        "com.google.android.gms.permission.AD_ID",
       ],
     },
     web: {
@@ -229,7 +230,7 @@ module.exports = {
       typedRoutes: true,
       reactCompiler: true,
     },
-    runtimeVersion: "1.0.5",
+    runtimeVersion: "1.0.6",
     updates: {
       url: `https://u.expo.dev/${variant.projectId}`,
     },

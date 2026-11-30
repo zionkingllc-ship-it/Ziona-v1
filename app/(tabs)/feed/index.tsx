@@ -352,6 +352,7 @@ export default function Feed() {
       <PostCard
         post={item}
         isPlaying={item.id === activePostId && item.id !== pausedPostId}
+        isActive={item.id === activePostId}
         onTogglePlay={() => {
           setPausedPostId((prev) => (prev === item.id ? null : item.id));
         }}
@@ -417,6 +418,7 @@ export default function Feed() {
           <PostViewerEngine
             key={feedType}
             posts={feedItems}
+            loop={false}
             containerHeight={containerHeight}
             containerWidth={containerWidth}
             tabBarHeight={tabBarHeight}

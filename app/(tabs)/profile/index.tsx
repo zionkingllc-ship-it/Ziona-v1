@@ -2,6 +2,7 @@ import PostThumbnail from "@/components/discover/PostThumbnail";
 import DeleteConfirmationModal from "@/components/ui/modals/DeleteConfirmationModal";
 import SuccessModal from "@/components/ui/modals/successModal";
 import Header from "@/components/layout/header";
+import ShareModal from "@/components/ui/modals/ShareModal";
 import AuthPrompt from "@/components/ui/AuthPrompt";
 import CenteredMessage from "@/components/ui/CenteredMessage";
 import colors from "@/constants/colors";
@@ -27,10 +28,22 @@ function getColorFromName(name?: string): string {
   const colors = ["#7A2E8A", "#4A90A4", "#E58E26", "#2E8A6A", "#8A4A2E", "#4A2E8A"];
   return colors[Math.abs(hash) % colors.length];
 }
+
+function formatDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
 import {
   ActivityIndicator,
   FlatList,
   Linking,
+  Pressable,
   RefreshControl,
   TouchableOpacity,
   useWindowDimensions,
@@ -111,7 +124,10 @@ export default function ProfileScreen() {
   const likedPostActive = require("@/assets/images/heartIconActive.png");
   const likedPostInActive = require("@/assets/images/heartIcon.png");
 
-  const profileShareIcon = require("@/assets/images/shareProfileIcon.png");
+  const settingsIcon = require("@/assets/images/settingsIcon.jpg");
+  const shareProfileIcon = require("@/assets/images/shareIcon.jpg");
+
+  const [shareVisible, setShareVisible] = useState(false);
 
   /* ================= VIDEO THUMBNAILS ================= */
 
@@ -243,48 +259,73 @@ export default function ProfileScreen() {
       <XStack>
         <Header
           heading={profile?.username ? `@${profile.username}` : "Profile"}
-          iconAfter="settings-outline"
-          onIconAfterPress={() => router.push("/settings")}
         />
+        <XStack position="absolute" right={10} top={0} bottom={0} alignItems="center" gap={14}>
+          <TouchableOpacity
+            onPress={() => setShareVisible(true)}
+            hitSlop={8}
+            accessibilityLabel="Share profile"
+          >
+            <Image source={shareProfileIcon} width={24} height={24} resizeMode="contain" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push("/settings")}
+            hitSlop={8}
+            accessibilityLabel="Settings"
+          >
+            <Image source={settingsIcon} width={24} height={24} resizeMode="contain" />
+          </TouchableOpacity>
+        </XStack>
       </XStack>
 
       {/* PROFILE INFO */}
       <YStack width={"100%"} gap={"$2"} padding={20}>
         <XStack width={"100%"} justifyContent="space-between" alignItems="flex-start">
           <YStack flexShrink={1} marginRight={12} alignItems="flex-start" gap={"$2"}>
-            {profileAvatarSource ? (
-              <Image
-                source={profileAvatarSource}
-                style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                }}
-                onError={() => {
-                  setProfileAvatarSource(null);
-                }}
-              />
-            ) : (
-              <View
-                style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                  backgroundColor: getColorFromName(profile?.username),
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text
-                  fontFamily={"$body"}
-                  color="white"
-                  fontSize={"$4"}
-                  fontWeight="600"
+            <Pressable
+              disabled={!profileAvatarSource}
+              onPress={() =>
+                profileAvatarSource &&
+                router.push({
+                  pathname: "/profileImageViewer",
+                  params: { url: profileAvatarSource.uri },
+                })
+              }
+            >
+              {profileAvatarSource ? (
+                <Image
+                  source={profileAvatarSource}
+                  style={{
+                    width: 80,
+                    height: 80,
+                    borderRadius: 40,
+                  }}
+                  onError={() => {
+                    setProfileAvatarSource(null);
+                  }}
+                />
+              ) : (
+                <View
+                  style={{
+                    width: 80,
+                    height: 80,
+                    borderRadius: 40,
+                    backgroundColor: getColorFromName(profile?.username),
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
                 >
-                  {initials}
-                </Text>
-              </View>
-            )}
+                  <Text
+                    fontFamily={"$body"}
+                    color="white"
+                    fontSize={"$4"}
+                    fontWeight="600"
+                  >
+                    {initials}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
 
             <Text fontFamily={"$body"} fontSize={"$5"} fontWeight="600" numberOfLines={2} ellipsizeMode="tail" style={{ flexShrink: 1 }}>
               {profile?.displayName || profile?.fullName || profile?.username || ""}
@@ -317,6 +358,25 @@ export default function ProfileScreen() {
         >
           {profile?.bio || "No bio yet"}
         </Text>
+
+        <YStack gap={6} marginTop={10}>
+          {profile?.location ? (
+            <XStack alignItems="center" gap={6}>
+              <Ionicons name="location-outline" size={16} color={colors.gray} />
+              <Text fontFamily={"$body"} fontSize={13} color={colors.gray}>
+                {profile.location}
+              </Text>
+            </XStack>
+          ) : null}
+          {profile?.createdAt ? (
+            <XStack alignItems="center" gap={6}>
+              <Ionicons name="calendar-outline" size={16} color={colors.gray} />
+              <Text fontFamily={"$body"} fontSize={13} color={colors.gray}>
+                Joined {formatDate(profile.createdAt)}
+              </Text>
+            </XStack>
+          ) : null}
+        </YStack>
 
         {profile?.bioLink ? (
           <TouchableOpacity
@@ -523,6 +583,12 @@ export default function ProfileScreen() {
         onClose={() => setUnlikeStatus(null)}
         autoClose
         duration={1500}
+      />
+
+      <ShareModal
+        visible={shareVisible}
+        onClose={() => setShareVisible(false)}
+        userId={userId}
       />
     </SafeAreaView>
   );

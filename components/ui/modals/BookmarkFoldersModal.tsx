@@ -1,5 +1,6 @@
 import { useBookmarkFolders } from "@/hooks/useBookmarkSettings";
 import { useBookmarksStore } from "@/store/useBookmarkStore";
+import colors from "@/constants/colors";
 import { resolveCover } from "@/utils/bookmarkCover";
 import React, { useEffect, useMemo, useState } from "react";
 import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -30,6 +31,16 @@ export default function BookmarkFoldersModal({
       cover: localFolders.find((lf) => lf.id === f.id)?.cover || f.thumbnailUrl || f.cover || "",
     })),
     [apiFolders, localFolders],
+  );
+
+  // The backend always seeds an "All" folder, so the list is never truly empty.
+  // The empty-state prompt should show only while "All" is the only folder.
+  const hasCustomFolders = useMemo(
+    () =>
+      folders.some(
+        (f) => f.id !== "all" && f.name?.trim().toLowerCase() !== "all",
+      ),
+    [folders],
   );
 
   const [coverMap, setCoverMap] = useState<Record<string, { type: string; uri?: string | null; data?: any }>>({});
@@ -73,15 +84,12 @@ export default function BookmarkFoldersModal({
           <View style={styles.loading}>
             <Text fontFamily={"$body"} color="#999">Loading...</Text>
           </View>
-        ) : folders.length === 0 ? (
-          <View style={styles.loading}>
-            <Text fontFamily={"$body"} color="#999">No folders yet</Text>
-          </View>
         ) : (
-          <FlatList
-            data={folders}
-            keyExtractor={(item) => item.id}
-            showsVerticalScrollIndicator={false}
+          <>
+            <FlatList
+              data={folders}
+              keyExtractor={(item) => item.id}
+              showsVerticalScrollIndicator={false}
               renderItem={({ item }) => {
                   const isSaved = savedFolderIds.includes(item.id);
                   const parsed = coverMap[item.id] || { type: "image", uri: null };
@@ -125,7 +133,25 @@ export default function BookmarkFoldersModal({
                     </TouchableOpacity>
                   );
                 }}
-          />
+            />
+
+            {!hasCustomFolders && (
+              <View style={styles.empty}>
+                <Text fontFamily={"$body"} color="#999" textAlign="center">
+                  You have not created any folders
+                </Text>
+                <TouchableOpacity
+                  onPress={onCreateNew}
+                  style={styles.ctaButton}
+                  accessibilityRole="button"
+                >
+                  <Text fontFamily={"$body"} fontWeight="600" color={colors.white}>
+                    Create Folder
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </>
         )}
       </View>
     </KeyboardBottomSheetModal>
@@ -142,6 +168,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingVertical: 40,
+  },
+  empty: {
+    alignItems: "center",
+    paddingTop: 24,
+    paddingBottom: 16,
+    gap: 16,
+  },
+  ctaButton: {
+    width: 163,
+    height: 35,
+    backgroundColor: colors.primary,
+    borderRadius: 4,
+    justifyContent: "center",
+    alignItems: "center",
   },
   row: {
     flexDirection: "row",

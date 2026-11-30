@@ -16,6 +16,7 @@ import { LinearGradient } from "expo-linear-gradient";
 interface Props {
   post: any;
   isPlaying: boolean;
+  isActive?: boolean;
   onTogglePlay?: () => void;
   onLike?: () => void;
   onDoubleTapLike?: () => void;
@@ -29,6 +30,7 @@ interface Props {
 function VideoPostCardComponent({
   post,
   isPlaying,
+  isActive,
   onTogglePlay,
   onLike,
   onDoubleTapLike,
@@ -80,6 +82,20 @@ function VideoPostCardComponent({
       try { player.pause(); } catch { console.warn("[VideoPostCard] pause failed"); }
     }
   }, [isPlaying, player]);
+
+  // When the card is scrolled past (no longer the active post) after it has
+  // played at least 3 seconds, rewind the playhead to zero so the next view
+  // starts from the beginning. Manual pause keeps isActive true, so it won't
+  // rewind.
+  useEffect(() => {
+    if (!player || isActive) return;
+    try {
+      if (player.currentTime >= 3) {
+        player.currentTime = 0;
+        progress.value = 0;
+      }
+    } catch { console.warn("[VideoPostCard] reset playhead failed"); }
+  }, [isActive, player, progress]);
 
   useEffect(() => {
     if (!player) return;
@@ -299,6 +315,7 @@ export default memo(
   (prev, next) =>
     prev.post.id === next.post.id &&
     prev.isPlaying === next.isPlaying &&
+    prev.isActive === next.isActive &&
     prev.screenWidth === next.screenWidth &&
     prev.screenHeight === next.screenHeight
 );

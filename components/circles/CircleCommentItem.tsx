@@ -1,5 +1,5 @@
 import MentionText from "@/components/comments/MentionText";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Image } from "expo-image";
 import { TouchableOpacity, Pressable } from "react-native";
 import { Text, XStack, YStack } from "tamagui";
@@ -17,6 +17,7 @@ import ReportReasonsModal from "@/components/ui/modals/ReportReasonsModal";
 import OtherReportModal from "@/components/ui/modals/OtherReportModal";
 import SuccessModal from "@/components/ui/modals/successModal";
 import DeleteConfirmationModal from "@/components/ui/modals/DeleteConfirmationModal";
+import { cleanAvatarUrl } from "@/services/utils/cleanAvatarUrl";
 
 type MenuTarget =
   | { type: "comment"; id: string; isOwner: boolean }
@@ -74,11 +75,16 @@ function getColorFromName(name?: string | null): string {
 
 function AvatarCircle({ uri, name, size }: { uri?: string | null; name?: string | null; size: number }) {
   const [failed, setFailed] = useState(false);
+  const cleanUri = cleanAvatarUrl(uri);
 
-  if (uri && !failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [cleanUri]);
+
+  if (cleanUri && !failed) {
     return (
       <Image
-        source={{ uri }}
+        source={{ uri: cleanUri }}
         style={{ width: size, height: size, borderRadius: size / 2 }}
         onError={() => setFailed(true)}
       />
@@ -130,7 +136,13 @@ function ReplyRow({ reply, mentionMap, onLike, onDelete, isPending, onViewProfil
               <Ionicons name="ellipsis-horizontal" size={15} color="#777" />
             </Pressable>
           </XStack>
-          <MentionText text={reply.text} mentionMap={mentionMap} fontSize={12} lineHeight={16} />
+          <MentionText
+            text={reply.text}
+            mentionMap={mentionMap}
+            fontSize={12}
+            lineHeight={16}
+            onPressMention={onViewProfile}
+          />
           <XStack gap="$2" paddingTop="$1" alignItems="center">
             <TouchableOpacity
               onPress={() => onLike(reply.id, reply.viewerState?.liked ?? false)}
@@ -252,7 +264,13 @@ export function CircleCommentItem({ comment, circleId, onLike, onDelete, onReply
           </Pressable>
         </XStack>
 
-        <MentionText text={comment.text} mentionMap={mentionMap} fontSize={13} lineHeight={18} />
+        <MentionText
+          text={comment.text}
+          mentionMap={mentionMap}
+          fontSize={13}
+          lineHeight={18}
+          onPressMention={goToProfile}
+        />
 
         <XStack gap="$3" paddingLeft="$4" alignItems="center">
           <TouchableOpacity

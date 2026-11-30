@@ -70,6 +70,7 @@ function PostMediaComponent({
         <VideoPostCard
           post={post}
           isPlaying={isPlaying}
+          isActive={isActive}
           onTogglePlay={onTogglePlay}
           onLike={onLike}
           onDoubleTapLike={onDoubleTapLike}

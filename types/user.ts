@@ -10,5 +10,7 @@ export type User = {
   createdAt: string
   displayName?: string
   fullName?: string
+  /** Whether the account has a password set (false for OAuth-only/Google users). */
+  hasPassword?: boolean
 }
 

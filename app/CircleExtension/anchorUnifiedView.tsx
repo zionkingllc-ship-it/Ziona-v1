@@ -12,7 +12,7 @@ import { markAnchorViewed } from "@/utils/viewedAnchors";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, BackHandler, Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAnchorById, useCircleMembership } from "@/hooks/useCircles";
@@ -117,6 +117,7 @@ export default function AnchorUnifiedView() {
     likedCount?: string;
     viewerLiked?: string;
     source?: string;
+    from?: string;
   }>();
 
   const text = params.text;
@@ -172,13 +173,41 @@ export default function AnchorUnifiedView() {
     if (id) markAnchorViewed(id);
   }, [id]);
 
+  const fromNotifications = params.from === "notifications";
   const handleClose = useCallback(() => {
+    // Opened from the in-app Notifications screen: the anchor lives inside the
+    // (tabs)/circle navigator, so a plain back would pop to the circle feed.
+    // Dismiss to the root notifications route so back lands where the user came
+    // from, regardless of the nested navigator.
+    if (fromNotifications) {
+      router.dismissTo("/notifications");
+      return;
+    }
     if ((source === "feed" || source === "notification") && circleId) {
       router.dismissTo({ pathname: "/circleFeed", params: { id: circleId } });
     } else {
       router.dismissTo("/(tabs)/circle");
     }
-  }, [source, circleId, router]);
+  }, [fromNotifications, source, circleId, router]);
+
+  // Hardware/device back should go one step back like a normal back button,
+  // not jump to the feed. Fall back to the close target only when there is
+  // no navigation history (e.g. cold-start deep link).
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (fromNotifications) {
+        handleClose();
+        return true;
+      }
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, handleClose, fromNotifications]);
 
   const handleActionSelected = (action: string, anchorText?: string) => {
     requireMembership(() => {

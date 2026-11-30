@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/useAuthStore";
 import { authApi } from "@/services/api/authApi";
 import {
+  addPassword as addPasswordMutation,
   changePassword as changePasswordMutation,
   requestPasswordChangeOtp as requestPasswordChangeOtpMutation,
 } from "@/services/graphQL/mutation/changePassword";
@@ -30,6 +31,25 @@ export function useChangePassword() {
 export function useRequestPasswordChangeOtp() {
   return useMutation({
     mutationFn: requestPasswordChangeOtpMutation,
+  });
+}
+
+/* =========================
+   ADD PASSWORD (OAuth-only accounts)
+   ========================= */
+
+export function useAddPassword() {
+  return useMutation({
+    mutationFn: async (password: string) => {
+      return await addPasswordMutation(password);
+    },
+    onSuccess: () => {
+      // The account now has a password; reflect it so the UI switches to
+      // "change password" mode and the settings entry updates.
+      useAuthStore.setState((s) =>
+        s.user ? { user: { ...s.user, hasPassword: true } } : s,
+      );
+    },
   });
 }
 

@@ -182,3 +182,43 @@ export async function searchUsers(query: string): Promise<SearchUsersResponse> {
 
   return results;
 }
+
+export type MentionSearchUser = {
+  id: string;
+  username: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+};
+
+/**
+ * Global user search for @mentions. Uses the backend `searchCreators` (matches
+ * username + name across all users, excludes the viewer), so mentions are not
+ * limited to the current user's followers/following.
+ */
+export async function searchCreatorsForMention(
+  query: string,
+  limit: number = 20,
+): Promise<MentionSearchUser[]> {
+  const gql = `
+    query SearchCreators($query: String!, $pageSize: Int) {
+      searchCreators(query: $query, pageSize: $pageSize) {
+        creators {
+          id
+          username
+          displayName
+          avatarUrl
+        }
+      }
+    }
+  `;
+
+  const data = await graphqlRequest(gql, { query, pageSize: limit });
+  const creators = data?.searchCreators?.creators ?? [];
+
+  return creators.map((u: any) => ({
+    id: u.id,
+    username: u.username,
+    displayName: u.displayName,
+    avatarUrl: u.avatarUrl,
+  }));
+}
