@@ -8,7 +8,8 @@ import { useRouter } from "expo-router";
 
 export default function DeactivateAccountScreen() {
   const router = useRouter();
-  const username = useAuthStore((s) => s.user?.username) || "username";
+  const name =
+    useAuthStore((s) => s.user?.displayName || s.user?.fullName) || "User";
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }}>
@@ -16,7 +17,7 @@ export default function DeactivateAccountScreen() {
 
       <YStack paddingHorizontal={16} marginTop={20} gap="$4">
         <Text fontFamily="$body" fontSize={16} fontWeight="600" color={colors.black}>
-          Deactivate account : @{username}
+          Deactivate account : {name}
         </Text>
 
         <YStack gap="$4" marginTop={10}>

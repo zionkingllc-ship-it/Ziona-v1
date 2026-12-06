@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Image, Text, YStack } from "tamagui";
@@ -56,8 +57,8 @@ export default function ForgotPassword() {
       });
     } catch (error: any) {
       const feedback = getNetworkModalCopy(error, "Failed to send reset code. Please try again.");
-      setErrorTitle(feedback.title);
-      setErrorMessage(feedback.message);
+      setErrorTitle("Unable to send code");
+      setErrorMessage(getAuthErrorMessage(error));
       setErrorType(feedback.type as "warning" | "failed");
       setErrorVisible(true);
     } finally {

@@ -10,6 +10,7 @@ export const POST_FEED_FIELDS = `
   author {
     id
     username
+    displayName
     avatarUrl
   }
   image {

@@ -4,9 +4,26 @@ import CircleCommentComposer from "./CircleCommentComposer";
 
 export default function AnchorResponseScreen() {
   const router = useRouter();
-  const { action, text } = useLocalSearchParams<{
+  const {
+    action,
+    text,
+    anchorImage,
+    video,
+    anchorVideo,
+    anchorColors,
+    anchorBackgroundImage,
+    bibleReference,
+    bibleText,
+  } = useLocalSearchParams<{
     action?: string;
     text?: string;
+    anchorImage?: string;
+    video?: string;
+    anchorVideo?: string;
+    anchorColors?: string;
+    anchorBackgroundImage?: string;
+    bibleReference?: string;
+    bibleText?: string;
   }>();
 
   const prompt =
@@ -20,6 +37,12 @@ export default function AnchorResponseScreen() {
     <CircleCommentComposer
       mode="action"
       anchorPreview={text}
+      anchorImage={anchorImage}
+      anchorVideo={anchorVideo || video}
+      anchorColors={anchorColors}
+      anchorBackgroundImage={anchorBackgroundImage}
+      bibleReference={bibleReference}
+      bibleText={bibleText}
       prompt={prompt}
       onClose={() => router.back()}
     />

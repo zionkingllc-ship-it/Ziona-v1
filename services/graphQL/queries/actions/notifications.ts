@@ -37,6 +37,7 @@ export async function getNotifications(limit: number = 50, cursor?: string, cate
           user {
             id
             username
+            displayName
             avatarUrl
             viewerState {
               isFollowing

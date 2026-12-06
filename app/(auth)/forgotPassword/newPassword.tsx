@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import Header from "@/components/layout/header";
 import { KeyboardAvoidingWrapper } from "@/components/layout/KeyboardAvoidingWrapper";
 import { SimpleButton } from "@/components/ui/centerTextButton";
@@ -64,8 +65,8 @@ export default function CreatePassword() {
     } catch (error: any) {
       console.error("🔴 PASSWORD RESET FAILED", error?.response?.data || error);
 
-      setErrorTitle(getErrorMessage(error));
-      setErrorMessage(getErrorMessage(error));
+      setErrorTitle("Unable to continue");
+      setErrorMessage(getAuthErrorMessage(error));
       setErrorType("failed");
       setErrorVisible(true);
     } finally {

@@ -12,7 +12,7 @@ import { markAnchorViewed } from "@/utils/viewedAnchors";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, BackHandler, Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAnchorById, useCircleMembership } from "@/hooks/useCircles";
@@ -112,10 +112,12 @@ export default function AnchorUnifiedView() {
     anchorImage?: string;
     image?: string;
     video?: string;
+    backgroundImage?: string;
     expired?: string;
     likedCount?: string;
     viewerLiked?: string;
     source?: string;
+    from?: string;
   }>();
 
   const text = params.text;
@@ -123,6 +125,7 @@ export default function AnchorUnifiedView() {
   const bibleText = params.bibleText;
   const video = params.video;
   const anchorImage = params.anchorImage || params.image;
+  const backgroundImage = params.backgroundImage;
   const colors = params.colors;
   const expiresAt = params.expiresAt;
   const circleId = params.circleId;
@@ -139,6 +142,8 @@ export default function AnchorUnifiedView() {
   const resolvedVideo = video || anchorData?.anchorVideo || undefined;
   const resolvedImage =
     anchorImage || anchorData?.anchorImage || anchorData?.mediaUrl || undefined;
+  const resolvedBackgroundImage =
+    backgroundImage || anchorData?.backgroundImage || undefined;
   const resolvedColors =
     colors || anchorData?.backgroundColors?.join(",") || undefined;
   const resolvedExpiresAt = expiresAt || anchorData?.expiresAt || undefined;
@@ -168,13 +173,41 @@ export default function AnchorUnifiedView() {
     if (id) markAnchorViewed(id);
   }, [id]);
 
-  if (id && isAnchorLoading && !text && !anchorImage && !video && !bibleReference) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#742092" />
-      </View>
-    );
-  }
+  const fromNotifications = params.from === "notifications";
+  const handleClose = useCallback(() => {
+    // Opened from the in-app Notifications screen: the anchor lives inside the
+    // (tabs)/circle navigator, so a plain back would pop to the circle feed.
+    // Dismiss to the root notifications route so back lands where the user came
+    // from, regardless of the nested navigator.
+    if (fromNotifications) {
+      router.dismissTo("/notifications");
+      return;
+    }
+    if ((source === "feed" || source === "notification") && circleId) {
+      router.dismissTo({ pathname: "/circleFeed", params: { id: circleId } });
+    } else {
+      router.dismissTo("/(tabs)/circle");
+    }
+  }, [fromNotifications, source, circleId, router]);
+
+  // Hardware/device back should go one step back like a normal back button,
+  // not jump to the feed. Fall back to the close target only when there is
+  // no navigation history (e.g. cold-start deep link).
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (fromNotifications) {
+        handleClose();
+        return true;
+      }
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, handleClose, fromNotifications]);
 
   const handleActionSelected = (action: string, anchorText?: string) => {
     requireMembership(() => {
@@ -182,13 +215,24 @@ export default function AnchorUnifiedView() {
     });
   };
 
-  const handleClose = useCallback(() => {
-    if ((source === "feed" || source === "notification") && circleId) {
-      router.dismissTo({ pathname: "/circleFeed", params: { id: circleId } });
-    } else {
-      router.dismissTo("/(tabs)/circle");
-    }
-  }, [source, circleId, router]);
+  const handleScroll = useCallback(
+    (event: any) => {
+      const offsetX = event.nativeEvent.contentOffset.x;
+      const index = Math.round(offsetX / SLIDE_WIDTH);
+      if (index >= 0 && index < slides.length && index !== currentIndex) {
+        setCurrentIndex(index);
+      }
+    },
+    [currentIndex, slides.length],
+  );
+
+  if (id && isAnchorLoading && !text && !anchorImage && !video && !bibleReference) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator size="large" color="#742092" />
+      </View>
+    );
+  }
 
   const doActionSelected = async (action: string, anchorText?: string) => {
     const tempId = `tempAnchor_${Date.now()}`;
@@ -205,16 +249,22 @@ export default function AnchorUnifiedView() {
       anchorImage: resolvedImage || undefined,
       anchorVideo: resolvedVideo || undefined,
       backgroundColors: resolvedColors || undefined,
+      backgroundImage: resolvedBackgroundImage || undefined,
     });
     await saveAnchorText(tempId, resolvedText || "");
 
     const qs = new URLSearchParams({
       action,
-      text: anchorText || "",
+      text: anchorText || resolvedBibleText || resolvedBibleReference || "",
       anchorRefId: tempId,
       fromScreen: "circleFeed",
-      anchorType: resolvedImage ? "image" : "text",
+      anchorType: resolvedVideo ? "video" : resolvedImage ? "image" : "text",
       anchorImage: resolvedImage || "",
+      video: resolvedVideo || "",
+      anchorVideo: resolvedVideo || "",
+      bibleReference: resolvedBibleReference || "",
+      bibleText: resolvedBibleText || "",
+      anchorBackgroundImage: resolvedBackgroundImage || "",
       anchorColors: resolvedColors || "",
       ...(circleId ? { circleId } : {}),
       source: "suggestion",
@@ -222,17 +272,6 @@ export default function AnchorUnifiedView() {
     const path = `/(tabs)/circle/anchorResponse?${qs.toString()}`;
     router.push(path as any);
   };
-
-  const handleScroll = useCallback(
-    (event: any) => {
-      const offsetX = event.nativeEvent.contentOffset.x;
-      const index = Math.round(offsetX / SLIDE_WIDTH);
-      if (index >= 0 && index < slides.length && index !== currentIndex) {
-        setCurrentIndex(index);
-      }
-    },
-    [currentIndex, slides.length],
-  );
 
   return (
     <SafeAreaView style={styles.container}>

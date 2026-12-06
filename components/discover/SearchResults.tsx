@@ -17,6 +17,7 @@ import PostThumbnail from "./PostThumbnail";
 type Creator = {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
   bio?: string | null;
   isFollowing: boolean;
@@ -62,7 +63,8 @@ export default function DiscoverSearchResults({
   };
 
   const renderCreator = ({ item }: { item: Creator }) => {
-    const initials = item.username?.[0]?.toUpperCase() ?? "?";
+    const displayName = item.displayName || item.username;
+    const initials = displayName?.[0]?.toUpperCase() ?? "?";
     return (
       <Pressable onPress={() => handleUserPress(item.id)}>
         <XStack
@@ -101,7 +103,7 @@ export default function DiscoverSearchResults({
               fontSize={16}
               color={colors.text}
             >
-              {item.username}
+              {displayName}
             </Text>
             {item.bio ? (
               <Text

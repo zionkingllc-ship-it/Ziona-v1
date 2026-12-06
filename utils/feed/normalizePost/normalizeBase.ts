@@ -16,6 +16,8 @@ export function normalizeBase(p: any) {
       ? {
           id: p.author.id,
           username: p.author.username,
+          displayName:
+            p.author.displayName || p.author.fullName || p.author.name || undefined,
           avatarUrl: p.author.avatarUrl ?? undefined,
         }
       : undefined,

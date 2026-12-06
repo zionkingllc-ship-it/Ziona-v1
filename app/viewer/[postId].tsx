@@ -10,10 +10,10 @@ import { useUserPosts } from "@/hooks/useUserPost";
 import { FeedPost } from "@/types/feedTypes";
 import { normalizePost } from "@/utils/feed/normalizePost";
 import { getNetworkModalCopy } from "@/utils/network/getNetworkModalCopy";
-import { useIsFocused } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, BackHandler, TouchableOpacity, StyleSheet } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, View, XStack } from "tamagui";
 import { ChevronLeft } from "@tamagui/lucide-icons";
@@ -230,6 +230,32 @@ export default function PostViewerScreen() {
   const isReady = !isLoading && posts.length > 0 && targetIndex >= 0;
   const insets = useSafeAreaInsets();
 
+  // On a cold-start deep link the viewer is the only route on the stack, so
+  // router.back() is a no-op and Android hardware back would exit the app.
+  // Fall back to the feed (or guest profile) when there is no history.
+  const handleBackPress = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    if (userIdParam) {
+      router.replace({ pathname: "/guest", params: { userId: userIdParam } });
+      return;
+    }
+    router.replace("/(tabs)/feed");
+  }, [userIdParam]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (router.canGoBack()) return false;
+        handleBackPress();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [handleBackPress]),
+  );
+
   useEffect(() => {
     if (!isError) return;
 
@@ -281,7 +307,7 @@ export default function PostViewerScreen() {
               <Text color="white" fontWeight="600">Retry</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => router.back()}
+              onPress={handleBackPress}
               style={{
                 backgroundColor: colors.gray,
                 paddingHorizontal: 24,
@@ -298,16 +324,6 @@ export default function PostViewerScreen() {
   }
 
   /* ================= MAIN ================= */
-
-  const handleBackPress = () => {
-    try {
-      router.back();
-    } catch (err) {
-      // fallback: if userId provided, navigate to guest profile
-      if (userIdParam) router.push({ pathname: "/guest", params: { userId: userIdParam } });
-      else router.back();
-    }
-  };
 
   return (
     <SafeAreaView style={{ flex: 1 }}>

@@ -10,7 +10,7 @@ export function useLocationFirstTime() {
   const [isChecking, setIsChecking] = useState(true);
   const [permissionDenied, setPermissionDenied] = useState(false);
 
-  const updateLocationMutation = useMutation({
+  const { mutate: updateLocation, isPending: isUpdatingLocation } = useMutation({
     mutationFn: async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
@@ -59,7 +59,7 @@ export function useLocationFirstTime() {
 
     if (status === "granted") {
       setIsChecking(false);
-      updateLocationMutation.mutate();
+      updateLocation();
       return;
     }
 
@@ -71,12 +71,12 @@ export function useLocationFirstTime() {
 
     const { status: newStatus } = await Location.requestForegroundPermissionsAsync();
     if (newStatus === "granted") {
-      updateLocationMutation.mutate();
+      updateLocation();
     } else {
       setPermissionDenied(true);
     }
     setIsChecking(false);
-  }, [updateLocationMutation]);
+  }, [updateLocation]);
 
   const requestLocation = useCallback(() => {
     setPermissionDenied(false);
@@ -93,6 +93,6 @@ export function useLocationFirstTime() {
     isChecking,
     permissionDenied,
     requestLocation,
-    isUpdatingLocation: updateLocationMutation.isPending,
+    isUpdatingLocation,
   };
 }

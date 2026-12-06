@@ -1,6 +1,7 @@
 import colors from "@/constants/colors";
 import { MAX_VIDEO_DURATION_MS, MAX_VIDEO_DURATION_LABEL } from "@/constants/videoLimits";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useUserProfile } from "@/hooks/useUserProfile";
 import { createCirclePost } from "@/services/graphQL/mutation/circles";
 import { uploadCircleMedia } from "@/services/graphQL/mutation/media/circleMediaUpload";
 import { getMimeType } from "@/services/utils/mime";
@@ -74,8 +75,15 @@ export default function PostComposer({ initialCircleId }: Props) {
     return () => sub.remove();
   }, [player]);
   const user = useAuthStore((state) => state.user);
-  const userName = user?.username || "You";
-  const userAvatar = user?.avatarUrl || null;
+  const { data: profile } = useUserProfile(user?.id);
+  const userName =
+    profile?.displayName ||
+    profile?.fullName ||
+    user?.displayName ||
+    user?.fullName ||
+    profile?.username ||
+    "You";
+  const userAvatar = profile?.avatarUrl || user?.avatarUrl || null;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();

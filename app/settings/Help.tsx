@@ -11,7 +11,7 @@ import { HELP_SECTIONS, HelpSection } from "@/services/help/helpContent";
 import { useAuthStore } from "@/store/useAuthStore";
 
 export default function HelpScreen() {
-  const username = useAuthStore((s) => s.user?.username);
+  const name = useAuthStore((s) => s.user?.displayName || s.user?.fullName);
   const router = useRouter();
   const [search, setSearch] = useState("");
 
@@ -104,7 +104,7 @@ export default function HelpScreen() {
 
       <YStack padding={16} flex={1}>
         <Text fontFamily="$body" fontSize={16} fontWeight="600" color={colors.black} marginBottom={4}>
-          Welcome @{username}
+          Welcome {name || "there"}
         </Text>
         <Text
           fontFamily="$body"

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo, useMemo } from "react";
 import { Dimensions } from "react-native";
 import RenderHtml, {
   MixedStyleDeclaration,
@@ -9,6 +9,7 @@ type AnchorHtmlTextProps = {
   contentWidth?: number;
   baseStyle?: MixedStyleDeclaration;
   numberOfLines?: number;
+  ignoredDomTags?: string[];
 };
 
 const baseTextStyle: MixedStyleDeclaration = {
@@ -41,12 +42,20 @@ const tagsStyle: Record<string, MixedStyleDeclaration> = {
   },
 };
 
-export default function AnchorHtmlText({
+function AnchorHtmlText({
   html,
   contentWidth,
   baseStyle,
   numberOfLines,
+  ignoredDomTags,
 }: AnchorHtmlTextProps) {
+  const source = useMemo(() => ({ html: html ?? "" }), [html]);
+  const resolvedBaseStyle = useMemo(
+    () => ({ ...baseTextStyle, ...baseStyle }),
+    [baseStyle],
+  );
+  const defaultTextProps = useMemo(() => ({ numberOfLines }), [numberOfLines]);
+
   if (!html) return null;
 
   const width = contentWidth ?? Dimensions.get("window").width - 32;
@@ -54,11 +63,14 @@ export default function AnchorHtmlText({
   return (
     <RenderHtml
       contentWidth={width}
-      source={{ html }}
-      baseStyle={{ ...baseTextStyle, ...baseStyle }}
+      source={source}
+      baseStyle={resolvedBaseStyle}
       tagsStyles={tagsStyle}
+      ignoredDomTags={ignoredDomTags}
       enableExperimentalBRCollapsing
-      defaultTextProps={{ numberOfLines }}
+      defaultTextProps={defaultTextProps}
     />
   );
 }
+
+export default memo(AnchorHtmlText);

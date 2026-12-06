@@ -55,9 +55,11 @@ export default function UploadProgressScreen() {
   const progress = useUploadStore((s) => s.progress);
   const error = useUploadStore((s) => s.error);
   const postId = useUploadStore((s) => s.postId);
+  const uploadId = useUploadStore((s) => s.uploadId);
 
   const [videoThumb, setVideoThumb] = useState<string | null>(null);
   const uploadStartedRef = useRef(false);
+  const startedUploadIdRef = useRef(0);
 
   const firstItem =
     draft?.type === "MEDIA" ? draft.media.items[0] : undefined;
@@ -91,15 +93,22 @@ export default function UploadProgressScreen() {
      START UPLOAD
   ========================= */
 
+  const beginUpload = () => {
+    // runPostUpload starts synchronously (startUpload) before its first await,
+    // so the store already holds this upload's id when we read it back.
+    runPostUpload(queryClient).catch(() => {});
+    startedUploadIdRef.current = useUploadStore.getState().uploadId;
+  };
+
   useEffect(() => {
     uploadStartedRef.current = true;
     useUploadStore.getState().setExited(false);
 
     if (firstItem?.type === "VIDEO") {
-      generateVideoThumbnail(firstItem.uri).then(setVideoThumb);
+      generateVideoThumbnail(firstItem.uri).then(setVideoThumb).catch(() => {});
     }
 
-    runPostUpload(queryClient);
+    beginUpload();
 
     return () => {
       const s = useUploadStore.getState();
@@ -113,6 +122,9 @@ export default function UploadProgressScreen() {
 
   useEffect(() => {
     if (!uploadStartedRef.current) return;
+    // Ignore terminal state left over from a previous upload on this shared
+    // store; only react to this screen's own upload id.
+    if (uploadId !== startedUploadIdRef.current) return;
 
     if (status === "completed") {
       resetDraft();
@@ -126,7 +138,7 @@ export default function UploadProgressScreen() {
       useUploadStore.getState().reset();
       router.back();
     }
-  }, [status]);
+  }, [status, uploadId, postId, resetDraft]);
 
   if (!draft) return null;
 
@@ -144,7 +156,7 @@ export default function UploadProgressScreen() {
   }
 
   function handleRetry() {
-    runPostUpload(queryClient);
+    beginUpload();
   }
 
   const overlay = (radius: number) => (

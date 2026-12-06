@@ -37,118 +37,138 @@ export function MarqueeCarousel({
 
   const translateX = useRef(new Animated.Value(0)).current
   const animationRef = useRef<Animated.CompositeAnimation | null>(null)
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const direction = useRef<-1 | 1>(-1)
   const lastOffset = useRef(0)
   const currentIndex = useRef(0)
 
   const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
+  const mountedRef = useRef(true)
 
-  /* ===============================
-     CONTINUOUS (Ping-Pong)
-  =============================== */
-  const startContinuous = () => {
-    animationRef.current?.stop()
-
-    animationRef.current = Animated.timing(translateX, {
-      toValue: direction.current === -1 ? -TOTAL_WIDTH : 0,
-      duration: speed,
-      easing: Easing.linear,
-      useNativeDriver: true,
-    })
-
-    animationRef.current.start(({ finished }) => {
-      if (finished && !paused) {
-        direction.current = direction.current === -1 ? 1 : -1
-        startContinuous()
-      }
-    })
+  const updatePaused = (value: boolean) => {
+    pausedRef.current = value
+    setPaused(value)
   }
 
   /* ===============================
-     SNAP
-  =============================== */
-  const startSnap = () => {
-    if (paused) return
-
-    animationRef.current?.stop()
-
-    const nextIndex =
-      direction.current === -1
-        ? currentIndex.current + 1
-        : currentIndex.current - 1
-
-    if (nextIndex >= cards.length || nextIndex < 0) {
-      direction.current = direction.current === -1 ? 1 : -1
-      startSnap()
-      return
-    }
-
-    currentIndex.current = nextIndex
-
-    animationRef.current = Animated.timing(translateX, {
-      toValue: -currentIndex.current * ITEM_WIDTH,
-      duration: 350,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    })
-
-    animationRef.current.start(({ finished }) => {
-      if (finished && !paused) {
-        setTimeout(startSnap, 1200)
-      }
-    })
-  }
-
-  /* ===============================
-     LOOP
-  =============================== */
-  const startLoop = () => {
-    if (paused) return
-
-    animationRef.current?.stop()
-
-    const nextIndex = currentIndex.current + 1
-
-    if (nextIndex >= cards.length) {
-      currentIndex.current = 0
-      translateX.setValue(0)
-      setTimeout(startLoop, 800)
-      return
-    }
-
-    currentIndex.current = nextIndex
-
-    animationRef.current = Animated.timing(translateX, {
-      toValue: -currentIndex.current * ITEM_WIDTH,
-      duration: 350,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    })
-
-    animationRef.current.start(({ finished }) => {
-      if (finished && !paused) {
-        setTimeout(startLoop, 1200)
-      }
-    })
-  }
-
-  /* ===============================
-     EFFECT
+     AUTO-ADVANCE
   =============================== */
   useEffect(() => {
-    if (paused) return
+    mountedRef.current = true
 
-    if (animationType === "continuous") {
-      startContinuous()
-    } else if (animationType === "snap") {
-      startSnap()
-    } else if (animationType === "loop") {
-      startLoop()
+    const schedule = (fn: () => void, delay: number) => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current)
+      timeoutRef.current = setTimeout(() => {
+        timeoutRef.current = null
+        if (!mountedRef.current || pausedRef.current) return
+        fn()
+      }, delay)
     }
 
-    return () => animationRef.current?.stop()
-  }, [paused, animationType, TOTAL_WIDTH])
+    /* CONTINUOUS (Ping-Pong) */
+    const startContinuous = () => {
+      animationRef.current?.stop()
+
+      animationRef.current = Animated.timing(translateX, {
+        toValue: direction.current === -1 ? -TOTAL_WIDTH : 0,
+        duration: speed,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+
+      animationRef.current.start(({ finished }) => {
+        if (finished && !pausedRef.current && mountedRef.current) {
+          direction.current = direction.current === -1 ? 1 : -1
+          startContinuous()
+        }
+      })
+    }
+
+    /* SNAP */
+    const startSnap = () => {
+      if (pausedRef.current || !mountedRef.current) return
+
+      animationRef.current?.stop()
+
+      const nextIndex =
+        direction.current === -1
+          ? currentIndex.current + 1
+          : currentIndex.current - 1
+
+      if (nextIndex >= cards.length || nextIndex < 0) {
+        direction.current = direction.current === -1 ? 1 : -1
+        startSnap()
+        return
+      }
+
+      currentIndex.current = nextIndex
+
+      animationRef.current = Animated.timing(translateX, {
+        toValue: -currentIndex.current * ITEM_WIDTH,
+        duration: 350,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      })
+
+      animationRef.current.start(({ finished }) => {
+        if (finished && !pausedRef.current) {
+          schedule(startSnap, 1200)
+        }
+      })
+    }
+
+    /* LOOP */
+    const startLoop = () => {
+      if (pausedRef.current || !mountedRef.current) return
+
+      animationRef.current?.stop()
+
+      const nextIndex = currentIndex.current + 1
+
+      if (nextIndex >= cards.length) {
+        currentIndex.current = 0
+        translateX.setValue(0)
+        schedule(startLoop, 800)
+        return
+      }
+
+      currentIndex.current = nextIndex
+
+      animationRef.current = Animated.timing(translateX, {
+        toValue: -currentIndex.current * ITEM_WIDTH,
+        duration: 350,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      })
+
+      animationRef.current.start(({ finished }) => {
+        if (finished && !pausedRef.current) {
+          schedule(startLoop, 1200)
+        }
+      })
+    }
+
+    if (!pausedRef.current) {
+      if (animationType === "continuous") {
+        startContinuous()
+      } else if (animationType === "snap") {
+        startSnap()
+      } else if (animationType === "loop") {
+        startLoop()
+      }
+    }
+
+    return () => {
+      mountedRef.current = false
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+        timeoutRef.current = null
+      }
+      animationRef.current?.stop()
+    }
+  }, [paused, animationType, TOTAL_WIDTH, ITEM_WIDTH, cards.length, speed, translateX])
 
   /* ===============================
      DRAG SUPPORT
@@ -157,7 +177,11 @@ export function MarqueeCarousel({
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
-        setPaused(true)
+        updatePaused(true)
+        if (timeoutRef.current) {
+          clearTimeout(timeoutRef.current)
+          timeoutRef.current = null
+        }
         animationRef.current?.stop()
         translateX.stopAnimation((value) => {
           lastOffset.current = value
@@ -180,7 +204,7 @@ export function MarqueeCarousel({
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start(() => {
-          setPaused(false)
+          if (mountedRef.current) updatePaused(false)
         })
       },
     })

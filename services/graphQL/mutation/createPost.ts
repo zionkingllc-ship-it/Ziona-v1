@@ -34,6 +34,7 @@ export async function createMediaPost(variables: {
           author {
             id
             username
+            displayName
             avatarUrl
           }
           category {
@@ -116,6 +117,7 @@ export async function createTextPost(variables: {
           author {
             id
             username
+            displayName
             avatarUrl
           }
           category {
@@ -196,6 +198,7 @@ export async function createBiblePost(variables: {
           author {
             id
             username
+            displayName
             avatarUrl
           }
           category {

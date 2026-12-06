@@ -11,6 +11,7 @@ import {
 export type UserSuggestion = {
   id: string;
   username: string;
+  displayName?: string | null;
   avatarUrl?: string | null;
   bio?: string;
   followersCount: number;

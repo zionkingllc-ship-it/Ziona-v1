@@ -15,6 +15,10 @@ export function buildPostUrl(postId: string) {
   return `${DOMAIN}/post/${postId}`;
 }
 
+export function buildProfileUrl(userId: string) {
+  return `${DOMAIN}/profile/${userId}`;
+}
+
 export function buildDeepLink(postId: string) {
   return `${DEEP_LINK_SCHEME}://viewer/${postId}`;
 }

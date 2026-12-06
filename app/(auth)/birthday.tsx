@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import Header from "@/components/layout/header";
 import { SimpleButton } from "@/components/ui/centerTextButton";
 import { DateSelector } from "@/components/ui/DateSelector";
@@ -73,7 +74,7 @@ export default function Birthday() {
       stop("birthdayNext");
     } catch (err: any) {
       console.error("🟥 BIRTHDAY ERROR:", err?.response?.data || err?.message || err);
-      setError(getErrorMessage(err));
+      setError(getAuthErrorMessage(err));
       stop("birthdayNext");
     }
   };

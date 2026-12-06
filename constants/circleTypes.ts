@@ -54,6 +54,7 @@ export type ActiveAnchor = {
   anchorVideo?: string;
   anchorThumbnail?: string;
   createdAt: string;
+  publishedAt?: string;
   expiresAt?: string;
   mediaUrl?: string;
   prayedCount?: number;
@@ -77,6 +78,7 @@ export type CircleFeedData = {
   memberCount: number;
   isJoined: boolean;
   activeAnchor?: ActiveAnchor;
+  anchorDates?: string[];
   pastAnchors?: ActiveAnchor[];
   posts: CirclePost[];
   memberAvatars?: string[];

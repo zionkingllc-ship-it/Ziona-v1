@@ -66,8 +66,8 @@ export function TextInputWithIcon({
       ? colors.successText
       : colors.inputTitle;
 
-  const INPUT_HEIGHT = hp(9);
-  const INPUT_MIN_HEIGHT = 64;
+  const INPUT_HEIGHT = 56;
+  const INPUT_MIN_HEIGHT = 56;
   const ICON_SIZE = wp(5);
 
   const handleChange = (text: string) => {
@@ -84,9 +84,8 @@ export function TextInputWithIcon({
     <XStack
       alignItems="center"
       paddingHorizontal={wp(3)}
-      paddingVertical={wp(4)}
+      paddingVertical={8}
       minHeight={Math.max(INPUT_HEIGHT, INPUT_MIN_HEIGHT)}
-      height={INPUT_HEIGHT}
       width="100%"
       borderColor={borderColor}
       backgroundColor={backgroundColor}
@@ -105,7 +104,7 @@ export function TextInputWithIcon({
 
       <YStack flex={1} justifyContent="center">
         {showFloatingLabel && (
-          <Text fontSize={10} color={headerColor} marginBottom={hp(0.5)}>
+          <Text fontSize={10} color={headerColor} marginBottom={2}>
             {headingText}
           </Text>
         )}
@@ -123,10 +122,10 @@ style={{
               fontSize: 16,
               color: colors.black,
               fontFamily,
-              lineHeight: fs(14),
-              paddingVertical: 2,
-              paddingTop: 2,
-              textAlignVertical: "top",
+              minHeight: 24,
+              paddingVertical: 0,
+              includeFontPadding: false,
+              textAlignVertical: "center",
             }}
           onChangeText={handleChange}
           onFocus={(e) => {

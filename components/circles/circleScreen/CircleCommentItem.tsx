@@ -5,7 +5,9 @@ import { Ionicons } from "@expo/vector-icons";
 
 type Props = {
   user: {
-    name: string;
+    name?: string;
+    username?: string;
+    displayName?: string | null;
     avatar: string;
   };
   date: string;
@@ -30,7 +32,7 @@ export default function CircleCommentItem({
           />
 
           <XStack gap="$2" alignItems="center">
-            <Text fontWeight="600">{user.name}</Text>
+            <Text fontWeight="600">{user.displayName || user.name || user.username}</Text>
             <Text fontSize={12} color="#888">
               {date}
             </Text>

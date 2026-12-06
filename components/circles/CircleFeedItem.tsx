@@ -76,6 +76,7 @@ type CirclePost = {
     id: string;
     name: string;
     username?: string;
+    displayName?: string | null;
     avatar: string;
   };
   anchorReference?: ServerAnchorReference | null;
@@ -205,7 +206,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
         id: post.id,
         postId: post.id,
         circleId: circleId || "",
-        userName: post.user.username || post.user.name,
+        userName: post.user.displayName || post.user.name || post.user.username,
         userAvatar: post.user.avatar,
         postText: post.text || "",
         postImage: post.image || "",
@@ -260,16 +261,22 @@ const CircleFeedItem = memo(function CircleFeedItem({
             <Pressable onPress={(e) => goToProfile(post.user.id, e)}>
               <AvatarWithInitials
                 uri={post.user.avatar}
-                name={post.user.username || post.user.name}
+                name={post.user.displayName || post.user.name || post.user.username}
                 size={36}
                 failedUris={failedAvatarUrls}
                 setFailedUris={setFailedAvatarUrls}
               />
             </Pressable>
-            <XStack gap={6} alignItems="flex-start">
-              <Pressable onPress={(e) => goToProfile(post.user.id, e)}>
-                <Text fontFamily="$body" fontSize={13} fontWeight="600">
-                  {post.user.username || post.user.name}
+            <XStack gap={6} alignItems="flex-start" flexShrink={1}>
+              <Pressable onPress={(e) => goToProfile(post.user.id, e)} style={{ flexShrink: 1 }}>
+                <Text
+                  fontFamily="$body"
+                  fontSize={13}
+                  fontWeight="600"
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {post.user.displayName || post.user.name || post.user.username}
                 </Text>
               </Pressable>
               <Text fontFamily="$body" fontSize={12} color="#888">
@@ -350,7 +357,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
           {/* ANCHOR QUOTE */}
           {hasAnchorContent ? (
             <Pressable onPress={hasFullRef ? handleAnchorMediaTap : undefined} disabled={!hasFullRef}>
-              <View style={{ width: "100%", alignSelf: "stretch", height: 100, maxHeight: 100, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
+              <View style={{ width: "100%", alignSelf: "stretch", height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
                 <ExpoImage
                   source={resolved?.backgroundImage ? { uri: resolved.backgroundImage } : FALLBACK_ANCHOR_IMAGE}
                   style={{ position: "absolute", inset: 0 }}
@@ -367,7 +374,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
             </Pressable>
           ) : hasAnchorImage ? (
             <Pressable onPress={handleAnchorMediaTap}>
-              <View style={{ height: 100, maxHeight: 100, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
+              <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
                 {!anchorImageError ? (
                   <ExpoImage
                     source={{ uri: anchorImage }}
@@ -385,7 +392,7 @@ const CircleFeedItem = memo(function CircleFeedItem({
             </Pressable>
           ) : hasAnchorVideo ? (
             <Pressable onPress={handleAnchorMediaTap}>
-              <View style={{ height: 100, maxHeight: 100, borderRadius: 12, marginTop: 6, overflow: "hidden", justifyContent: "center", alignItems: "center", gap: 6 }}>
+              <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, overflow: "hidden", justifyContent: "center", alignItems: "center", gap: 6 }}>
                 <ExpoImage
                   source={resolved?.backgroundImage ? { uri: resolved.backgroundImage } : FALLBACK_ANCHOR_IMAGE}
                   style={{ position: "absolute", inset: 0 }}

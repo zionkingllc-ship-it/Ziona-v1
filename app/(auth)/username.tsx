@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import Header from "@/components/layout/header";
 import { KeyboardAvoidingWrapper } from "@/components/layout/KeyboardAvoidingWrapper";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
@@ -107,7 +108,7 @@ const handleSubmit = async () => {
     stop("signup");
   } catch (err: any) {
     console.error("🟥 USERNAME ERROR:", err);
-    setError(getErrorMessage(err));
+    setError(getAuthErrorMessage(err));
     setShowErrorModal(true);
     stop("signup");
   }

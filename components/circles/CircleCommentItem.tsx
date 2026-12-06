@@ -1,5 +1,5 @@
 import MentionText from "@/components/comments/MentionText";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Image } from "expo-image";
 import { TouchableOpacity, Pressable } from "react-native";
 import { Text, XStack, YStack } from "tamagui";
@@ -17,6 +17,7 @@ import ReportReasonsModal from "@/components/ui/modals/ReportReasonsModal";
 import OtherReportModal from "@/components/ui/modals/OtherReportModal";
 import SuccessModal from "@/components/ui/modals/successModal";
 import DeleteConfirmationModal from "@/components/ui/modals/DeleteConfirmationModal";
+import { cleanAvatarUrl } from "@/services/utils/cleanAvatarUrl";
 
 type MenuTarget =
   | { type: "comment"; id: string; isOwner: boolean }
@@ -43,7 +44,7 @@ type ReplyRowProps = {
 };
 
 function authorName(author?: CircleCommentAuthor | null): string {
-  return author?.username || author?.name || "User";
+  return author?.displayName || author?.name || author?.username || "User";
 }
 
 function formatDate(dateString?: string): string {
@@ -74,11 +75,16 @@ function getColorFromName(name?: string | null): string {
 
 function AvatarCircle({ uri, name, size }: { uri?: string | null; name?: string | null; size: number }) {
   const [failed, setFailed] = useState(false);
+  const cleanUri = cleanAvatarUrl(uri);
 
-  if (uri && !failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [cleanUri]);
+
+  if (cleanUri && !failed) {
     return (
       <Image
-        source={{ uri }}
+        source={{ uri: cleanUri }}
         style={{ width: size, height: size, borderRadius: size / 2 }}
         onError={() => setFailed(true)}
       />
@@ -110,7 +116,7 @@ function ReplyRow({ reply, mentionMap, onLike, onDelete, isPending, onViewProfil
     >
       <XStack gap="$2" paddingLeft="$4" paddingTop="$2" alignItems="flex-start">
         <Pressable onPress={() => reply.author?.id && onViewProfile(reply.author.id)}>
-          <AvatarCircle uri={reply.author?.avatarUrl} name={reply.author?.username || reply.author?.name} size={24} />
+          <AvatarCircle uri={reply.author?.avatarUrl} name={authorName(reply.author)} size={24} />
         </Pressable>
         <YStack flex={1} gap={1}>
           <XStack gap="$2" alignItems="center">
@@ -130,7 +136,13 @@ function ReplyRow({ reply, mentionMap, onLike, onDelete, isPending, onViewProfil
               <Ionicons name="ellipsis-horizontal" size={15} color="#777" />
             </Pressable>
           </XStack>
-          <MentionText text={reply.text} mentionMap={mentionMap} fontSize={12} lineHeight={16} />
+          <MentionText
+            text={reply.text}
+            mentionMap={mentionMap}
+            fontSize={12}
+            lineHeight={16}
+            onPressMention={onViewProfile}
+          />
           <XStack gap="$2" paddingTop="$1" alignItems="center">
             <TouchableOpacity
               onPress={() => onLike(reply.id, reply.viewerState?.liked ?? false)}
@@ -216,9 +228,9 @@ export function CircleCommentItem({ comment, circleId, onLike, onDelete, onReply
 
   const mentionMap = useMemo(() => {
     const map: Record<string, string> = {};
-    if (comment.author?.id) map[comment.author.username || comment.author.name || ""] = comment.author.id;
+    if (comment.author?.id && comment.author.username) map[comment.author.username] = comment.author.id;
     for (const r of comment.replies || []) {
-      if (r.author?.id) map[r.author.username || r.author.name || ""] = r.author.id;
+      if (r.author?.id && r.author.username) map[r.author.username] = r.author.id;
     }
     return map;
   }, [comment]);
@@ -231,7 +243,7 @@ export function CircleCommentItem({ comment, circleId, onLike, onDelete, onReply
       <YStack gap="$2" paddingBottom="$2" borderBottomWidth={1} borderBottomColor="#F0F0F0">
         <XStack alignItems="center" gap="$2">
           <Pressable onPress={() => comment.author?.id && goToProfile(comment.author.id)}>
-            <AvatarCircle uri={comment.author?.avatarUrl} name={comment.author?.username || comment.author?.name} size={32} />
+            <AvatarCircle uri={comment.author?.avatarUrl} name={authorName(comment.author)} size={32} />
           </Pressable>
           <YStack gap={2} flex={1}>
             <Pressable onPress={() => comment.author?.id && goToProfile(comment.author.id)}>
@@ -252,7 +264,13 @@ export function CircleCommentItem({ comment, circleId, onLike, onDelete, onReply
           </Pressable>
         </XStack>
 
-        <MentionText text={comment.text} mentionMap={mentionMap} fontSize={13} lineHeight={18} />
+        <MentionText
+          text={comment.text}
+          mentionMap={mentionMap}
+          fontSize={13}
+          lineHeight={18}
+          onPressMention={goToProfile}
+        />
 
         <XStack gap="$3" paddingLeft="$4" alignItems="center">
           <TouchableOpacity

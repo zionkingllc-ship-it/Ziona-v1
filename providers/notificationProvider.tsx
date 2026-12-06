@@ -1,17 +1,25 @@
-import React, { useEffect, useRef } from "react";
-import { AppState, AppStateStatus, Linking, NativeModules, Platform } from "react-native";
-import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
-import {
-  getUnreadNotificationCount,
-  registerDeviceToken,
-} from "@/services/graphQL/queries/actions/notifications";
-import { useAuthStore } from "@/store/useAuthStore";
-import { useRootNavigationReady } from "@/hooks/useRootNavigationReady";
 import { isIOS } from "@/constants/platform";
+import { useRootNavigationReady } from "@/hooks/useRootNavigationReady";
+import {
+    getUnreadNotificationCount,
+    registerDeviceToken,
+} from "@/services/graphQL/queries/actions/notifications";
+import { createDeviceRegistration } from "@/src/services/notifications/deviceRegistration";
 import { resolveNotificationDestination } from "@/src/services/notifications/notificationNavigation";
 import { emitNotificationReceived } from "@/src/services/notifications/notificationService";
+import { useAuthStore } from "@/store/useAuthStore";
 import { storage } from "@/utils/storage";
+import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
+import React, { useEffect, useRef, useState } from "react";
+import {
+    Alert,
+    AppState,
+    AppStateStatus,
+    Linking,
+    NativeModules,
+    Platform,
+} from "react-native";
 
 const LAST_HANDLED_NOTIF_KEY = "lastHandledNotificationId";
 
@@ -19,22 +27,52 @@ const LAST_HANDLED_NOTIF_KEY = "lastHandledNotificationId";
 const handledNotificationIds = new Set<string>();
 
 let messaging: any = null;
-try {
-  if (NativeModules.RNFBAppModule) {
-    const { getApp } = require("@react-native-firebase/app");
+let messagingInitAttempted = false;
+
+/**
+ * Lazily initializes Firebase Messaging on first use — never at module import.
+ * RNFB auto-initializes the DEFAULT app natively from google-services files in
+ * EAS builds; in Expo Go (or before native init completes) there is no app yet,
+ * which is expected — not an error. Previous top-level getApp() threw during
+ * import and surfaced as a red ERROR box.
+ */
+function ensureMessaging(): any {
+  if (messaging || messagingInitAttempted) return messaging;
+  messagingInitAttempted = true;
+  try {
+    if (!NativeModules.RNFBAppModule) return null;
+    const { getApp, getApps } = require("@react-native-firebase/app");
+    if (typeof getApps === "function" && getApps().length === 0) {
+      console.warn(
+        "[Notifications] Firebase app not initialized natively — skipping FCM (expected in Expo Go)",
+      );
+      return null;
+    }
     const {
       getMessaging,
       getToken: rnfbGetToken,
       onTokenRefresh: rnfbOnTokenRefresh,
+      onNotificationOpenedApp: rnfbOnNotificationOpenedApp,
+      getInitialNotification: rnfbGetInitialNotification,
     } = require("@react-native-firebase/messaging");
     const messagingApi = getMessaging(getApp());
     messaging = {
       getToken: () => rnfbGetToken(messagingApi),
       onTokenRefresh: (handler: (token: string) => void) =>
         rnfbOnTokenRefresh(messagingApi, handler),
+      // iOS: when RNFB owns the UNUserNotificationCenter delegate,
+      // expo-notifications never receives the tap response, so these are the
+      // only events that fire when a push opens the app.
+      onNotificationOpenedApp: (handler: (message: any) => void) =>
+        rnfbOnNotificationOpenedApp(messagingApi, handler),
+      getInitialNotification: () => rnfbGetInitialNotification(messagingApi),
     };
+  } catch (error) {
+    console.warn("[Notifications] Firebase Messaging unavailable:", error);
+    messaging = null;
   }
-} catch {}
+  return messaging;
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -56,51 +94,50 @@ async function setupAndroidChannel() {
   });
 }
 
-let registrationInFlight: Promise<void> | null = null;
-let registeredToken: string | null = null;
-
-async function serializeRegistration(run: () => Promise<void>): Promise<void> {
-  if (registrationInFlight) return registrationInFlight;
-  registrationInFlight = (async () => {
-    try {
-      await run();
-    } finally {
-      registrationInFlight = null;
-    }
-  })();
-  return registrationInFlight;
-}
-
-async function registerTokenOnce(token: string): Promise<void> {
-  if (!token || token === registeredToken) return;
-
-  await serializeRegistration(async () => {
-    if (token === registeredToken) return;
-    console.log("[Notifications] device token:", token);
-    const registered = await registerDeviceToken(token, Platform.OS);
-    if (registered) registeredToken = token;
-  });
-}
-
-async function requestPermissionsAndRegister() {
+async function requestPermissionsAndRegister(
+  registerToken: (token: string) => Promise<void>,
+  isCurrentSession: () => boolean,
+  permissionPromptAttempted: { current: boolean },
+) {
   try {
+    await setupAndroidChannel();
     const { status } = await Notifications.getPermissionsAsync();
     if (status !== "granted") {
-      const { status: newStatus } = await Notifications.requestPermissionsAsync({
+      if (permissionPromptAttempted.current) return;
+      permissionPromptAttempted.current = true;
+      const permission = await Notifications.requestPermissionsAsync({
         ios: { allowAlert: true, allowSound: true, allowBadge: true },
       });
-      if (newStatus !== "granted") {
+      if (permission.status !== "granted") {
+        if (!permission.canAskAgain) {
+          Alert.alert(
+            "Notifications are off",
+            "Allow notifications in your device settings to receive updates from Ziona.",
+            [
+              { text: "Not now", style: "cancel" },
+              {
+                text: "Open settings",
+                onPress: () => {
+                  void Linking.openSettings().catch(() => {});
+                },
+              },
+            ],
+          );
+        }
         return;
       }
     }
     try {
-      if (!messaging) {
-        console.warn("[Notifications] Firebase Messaging unavailable — skipping token registration");
+      const api = ensureMessaging();
+      if (!api) {
+        console.warn(
+          "[Notifications] Firebase Messaging unavailable — skipping token registration",
+        );
         return;
       }
-      const fcmToken = await messaging.getToken();
-      console.log("🔔 FCM token sent to backend:", fcmToken);
-      await registerTokenOnce(fcmToken);
+      if (!isCurrentSession()) return;
+      const fcmToken = await api.getToken();
+      await registerToken(fcmToken);
     } catch (err) {
       console.warn("🔔 Push token registration failed:", err);
     }
@@ -113,7 +150,9 @@ async function syncBadgeFromServer() {
   try {
     const count = await getUnreadNotificationCount();
     await Notifications.setBadgeCountAsync(count);
-  } catch { console.warn("[notificationProvider] syncBadgeFromServer failed"); }
+  } catch {
+    console.warn("[notificationProvider] syncBadgeFromServer failed");
+  }
 }
 
 let lastNavPath = "";
@@ -161,16 +200,21 @@ async function clearHandled() {
     await storage.remove(LAST_HANDLED_NOTIF_KEY);
     handledNotificationIds.clear();
     console.log("[Notifications] cleared handled ID");
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
-export default function NotificationProvider({ children }: { children: React.ReactNode }) {
+export default function NotificationProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.id);
   const navReady = useRootNavigationReady();
   const appState = useRef(AppState.currentState);
-  const pendingResponseRef = useRef<Record<string, unknown> | null>(null);
-  const isMountedRef = useRef(true);
+  const [pendingResponse, setPendingResponse] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -179,64 +223,122 @@ export default function NotificationProvider({ children }: { children: React.Rea
   }, [isAuthenticated, userId]);
 
   useEffect(() => {
-    setupAndroidChannel();
-  }, []);
-
-  useEffect(() => {
-    if (!isAuthenticated || !messaging) return;
-
-    const unsubscribe = messaging.onTokenRefresh(async (token: string) => {
+    if (!isAuthenticated || !userId) return;
+    let active = true;
+    const isCurrentSession = () => {
+      const auth = useAuthStore.getState();
+      return active && auth.isAuthenticated && auth.user?.id === userId;
+    };
+    const registerToken = createDeviceRegistration(
+      (token) => registerDeviceToken(token, Platform.OS),
+      isCurrentSession,
+      () =>
+        console.log("[Notifications] FCM device token registration confirmed", {
+          userId,
+          platform: Platform.OS,
+        }),
+    );
+    const unsubscribe = ensureMessaging()?.onTokenRefresh(async (token: string) => {
       try {
-        await registerTokenOnce(token);
+        await registerToken(token);
       } catch (err) {
-        console.warn("🔔 Token refresh registration failed:", err);
+        console.warn("[Notifications] Token refresh registration failed:", err);
       }
     });
-
-    return unsubscribe;
-  }, [isAuthenticated]);
+    const permissionPromptAttempted = { current: false };
+    const registerAndSync = () => {
+      if (!isCurrentSession()) return;
+      void requestPermissionsAndRegister(
+        registerToken,
+        isCurrentSession,
+        permissionPromptAttempted,
+      );
+      void syncBadgeFromServer();
+    };
+    const subscription = AppState.addEventListener(
+      "change",
+      (nextState: AppStateStatus) => {
+        if (
+          appState.current.match(/inactive|background/) &&
+          nextState === "active"
+        ) {
+          registerAndSync();
+        }
+        appState.current = nextState;
+      },
+    );
+    registerAndSync();
+    return () => {
+      active = false;
+      unsubscribe?.();
+      subscription.remove();
+    };
+  }, [isAuthenticated, userId]);
 
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (nextState: AppStateStatus) => {
-      if (appState.current.match(/inactive|background/) && nextState === "active") {
-        if (isAuthenticated) {
-          requestPermissionsAndRegister();
-          syncBadgeFromServer();
+    const responseSubscription =
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        console.log(
+          "[Notifications] notification ID opened:",
+          response.notification.request.identifier,
+        );
+        const data = response.notification.request.content.data as
+          | Record<string, unknown>
+          | undefined;
+        if (!data) return;
+        setPendingResponse(data);
+      });
+
+    const receivedSubscription = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        console.log(
+          "[Notifications] notification ID received:",
+          notification.request.identifier,
+        );
+        emitNotificationReceived(notification);
+        if (isIOS) {
+          const badge = notification.request.content.badge;
+          if (badge != null) {
+            Notifications.setBadgeCountAsync(Number(badge)).catch(() => {});
+          }
         }
-      }
-      appState.current = nextState;
-    });
-
-    if (isAuthenticated) {
-      requestPermissionsAndRegister();
-      syncBadgeFromServer();
-    }
-
-    return () => subscription.remove();
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
-      console.log("[Notifications] notification ID opened:", response.notification.request.identifier);
-      const data = response.notification.request.content.data as Record<string, unknown> | undefined;
-      if (!data) return;
-      pendingResponseRef.current = data;
-    });
-
-    const receivedSubscription = Notifications.addNotificationReceivedListener(notification => {
-      console.log("[Notifications] notification ID received:", notification.request.identifier);
-      emitNotificationReceived(notification);
-      if (isIOS) {
-        const badge = notification.request.content.badge;
-        if (badge != null) {
-          Notifications.setBadgeCountAsync(Number(badge)).catch(() => {});
-        }
-      }
-    });
+      },
+    );
 
     return () => {
       responseSubscription.remove();
       receivedSubscription.remove();
+    };
+  }, []);
+
+  // iOS: RNFB owns the notification-center delegate in builds where it
+  // initialises before expo-notifications, so expo's response listener above
+  // never fires. Bridge both RNFB tap events into the same pending response.
+  useEffect(() => {
+    const api = ensureMessaging();
+    if (!api) return;
+    let active = true;
+    const unsubscribe = api.onNotificationOpenedApp((message: any) => {
+      const data = message?.data as Record<string, unknown> | undefined;
+      if (data) {
+        console.log("[Notifications] RNFB tap (background):", message?.messageId);
+        setPendingResponse(data);
+      }
+    });
+    api
+      .getInitialNotification()
+      .then((message: any) => {
+        if (!active) return;
+        const data = message?.data as Record<string, unknown> | undefined;
+        if (data) {
+          console.log("[Notifications] RNFB tap (cold start):", message?.messageId);
+          setPendingResponse(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
     };
   }, []);
 
@@ -251,33 +353,43 @@ export default function NotificationProvider({ children }: { children: React.Rea
     };
 
     // Handle pending response from when app was backgrounded
-    if (pendingResponseRef.current) {
-      handleData(pendingResponseRef.current);
-      pendingResponseRef.current = null;
+    if (pendingResponse) {
+      handleData(pendingResponse);
+      setPendingResponse(null);
     }
 
+  }, [navReady, isAuthenticated, pendingResponse]);
+
+  useEffect(() => {
+    if (!navReady || !isAuthenticated) return;
+    let active = true;
     // On cold start, check for a genuinely new notification response
     Notifications.getLastNotificationResponseAsync()
       .then(async (response) => {
-        if (!isMountedRef.current) return;
+        if (!active) return;
         if (!response) return;
         const id = response.notification.request.identifier;
         console.log("[Notifications] cold start last response:", id);
-        
+
         // Only navigate if this is a new unhandled notification
         const shouldHandle = await tryMarkHandled(id);
         if (!shouldHandle) {
-          console.log("[Notifications] skipping already-handled notification:", id);
+          console.log(
+            "[Notifications] skipping already-handled notification:",
+            id,
+          );
           return;
         }
-        
-        const data = response.notification.request.content.data as Record<string, unknown> | undefined;
-        if (data) handleData(data);
+
+        const data = response.notification.request.content.data as
+          | Record<string, unknown>
+          | undefined;
+        if (active && data) setPendingResponse(data);
       })
       .catch(() => {});
 
     return () => {
-      isMountedRef.current = false;
+      active = false;
     };
   }, [navReady, isAuthenticated]);
 

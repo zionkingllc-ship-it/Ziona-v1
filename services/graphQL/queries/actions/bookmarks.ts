@@ -3,6 +3,7 @@ import { graphqlRequest } from "../../graphqlClient";
 interface PostAuthor {
   id: string;
   username: string;
+  displayName?: string;
   avatarUrl?: string;
 }
 
@@ -87,6 +88,7 @@ export async function getSavedPosts(): Promise<SavedPostsResponse | undefined> {
           author {
             id
             username
+            displayName
             avatarUrl
           }
           stats {

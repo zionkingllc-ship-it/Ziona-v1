@@ -8,6 +8,7 @@ interface Props {
   fontSize?: number;
   color?: string;
   lineHeight?: number;
+  onPressMention?: (userId: string) => void;
 }
 
 export default function MentionText({
@@ -16,15 +17,18 @@ export default function MentionText({
   fontSize = 13,
   color = "#333",
   lineHeight,
+  onPressMention,
 }: Props) {
-  const parts = text.split(/(@\w+)/g);
+  const safeText = text ?? "";
+  const map = mentionMap ?? {};
+  const parts = safeText.split(/(@\w+)/g);
 
   return (
     <Text style={{ fontSize, color, lineHeight }}>
       {parts.map((part, i) => {
         if (part.startsWith("@")) {
           const username = part.slice(1);
-          const userId = mentionMap[username];
+          const userId = map[username];
           return (
             <Text
               key={i}
@@ -35,7 +39,10 @@ export default function MentionText({
               }}
               onPress={
                 userId
-                  ? () => router.push(`/guest?userId=${userId}`)
+                  ? () => {
+                      if (onPressMention) onPressMention(userId);
+                      else router.push(`/guest?userId=${userId}`);
+                    }
                   : undefined
               }
             >

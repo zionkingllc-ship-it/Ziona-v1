@@ -1,6 +1,7 @@
 export type UserProfile = {
   id: string
   username: string
+  displayName?: string | null
   fullName?: string
   bio?: string
   bioLink?: string

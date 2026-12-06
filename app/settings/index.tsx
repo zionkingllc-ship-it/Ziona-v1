@@ -61,7 +61,7 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     useAuthStore.setState({
-      onLogoutNavigate: () => router.replace("/(auth)"),
+      onLogoutNavigate: () => router.replace("/(auth)/login"),
     });
 
     return () => {
@@ -260,7 +260,7 @@ export default function SettingsScreen() {
               )}
               <YStack>
                 <Text fontFamily="$body" fontWeight="600" fontSize={14}>
-                  {profile?.username || "Ziona User"}
+                  {profile?.displayName || profile?.fullName || "Ziona User"}
                 </Text>
                 <XStack alignItems="center" gap={4}>
                   <Text

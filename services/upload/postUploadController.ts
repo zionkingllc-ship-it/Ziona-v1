@@ -9,11 +9,23 @@ import { notifyUploadComplete } from "@/utils/uploadEvents";
 import { getNetworkModalCopy } from "@/utils/network/getNetworkModalCopy";
 import { normalizePost } from "@/utils/feed/normalizePost";
 
+// Tracks the draft whose upload is currently in flight, so a fresh submission
+// for the same draft (double tap / effect re-run) is ignored, while a
+// submission for a different draft is allowed to supersede the in-flight one.
+let inFlightDraft: unknown = null;
+
 export async function runPostUpload(queryClient: QueryClient) {
   const store = useUploadStore.getState();
+  const draft = useCreatePostStore.getState().draft;
 
-  if (store.status === "uploading" || store.status === "publishing") return;
+  const isBusy = store.status === "uploading" || store.status === "publishing";
+  if (isBusy && draft != null && draft === inFlightDraft) return;
+
+  // Starting a new upload supersedes any in-flight one: startUpload bumps
+  // uploadId, so the previous controller's isCurrent() checks fail and it
+  // stops touching the store (and no longer publishes).
   const uploadId = store.startUpload();
+  inFlightDraft = draft;
   const isCurrent = () => useUploadStore.getState().uploadId === uploadId;
   const assertActive = () => {
     if (!isCurrent() || useUploadStore.getState().cancelRequested) {
@@ -26,11 +38,9 @@ export async function runPostUpload(queryClient: QueryClient) {
     useUploadStore.getState().setStatus("publishing");
   };
 
-  const draft = useCreatePostStore.getState().draft;
-
   if (!draft) {
-    store.setStatus("failed");
-    store.setError({
+    useUploadStore.getState().setStatus("failed");
+    useUploadStore.getState().setError({
       title: "Upload failed",
       message: "No post content selected.",
     });
@@ -105,7 +115,11 @@ export async function runPostUpload(queryClient: QueryClient) {
     useUploadStore.getState().setStatus("completed");
 
     if (useUploadStore.getState().exited) {
-      useCreatePostStore.getState().resetDraft();
+      // Only clear the draft that belonged to this upload; a newer post may
+      // have replaced it while this one finished in the background.
+      if (useCreatePostStore.getState().draft === draft) {
+        useCreatePostStore.getState().resetDraft();
+      }
       notifyUploadComplete();
     }
   } catch (error: any) {

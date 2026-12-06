@@ -13,6 +13,8 @@ type prop = {
   imageAfter?: ImageSourcePropType;
   imageAfter2?: ImageSourcePropType;
   imageAfter2Press?: () => void;
+  imageAfter3?: ImageSourcePropType;
+  imageAfter3Press?: () => void;
   iconBeforeColor?: string;
   headingSize?: any;
   headingWeight?: any;
@@ -30,6 +32,8 @@ export default function Header({
   iconAfter2,
   imageAfter2,
   imageAfter2Press,
+  imageAfter3,
+  imageAfter3Press,
   headingWeight = "500",
   headerFontFamily = "$body",
   onBackPress,
@@ -62,7 +66,11 @@ export default function Header({
       </XStack>
 
       <XStack gap={5} position="absolute" right={10}>
-        {iconAfter ? (
+        {imageAfter3 ? (
+          <Pressable onPress={imageAfter3Press} hitSlop={8}>
+            <Image source={imageAfter3} width={24} height={24} marginRight={10} />
+          </Pressable>
+        ) : iconAfter ? (
           <Pressable onPress={onIconAfterPress}>
             <Ionicons name={iconAfter} size={24} color={colors.black} />
           </Pressable>

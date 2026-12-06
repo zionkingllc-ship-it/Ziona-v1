@@ -1,3 +1,4 @@
+import { getAuthErrorMessage } from "@/utils/authError";
 import { KeyboardAvoidingWrapper } from "@/components/layout/KeyboardAvoidingWrapper";
 import Header from "@/components/layout/header";
 import { TextInputWithIcon } from "@/components/ui/TextInputWithIcon";
@@ -96,16 +97,12 @@ export default function SignIn() {
 
       stop("signin");
     } catch (error: any) {
-      const message = getErrorMessage(error);
-      if (message.toLowerCase().includes("suspended") || message.toLowerCase().includes("does not exist")) {
+      const message = getAuthErrorMessage(error);
+      if (error?.code === "ACCOUNT_SUSPENDED") {
         setSuspendMessage(message);
         setShowSuspendModal(true);
-      } else if (isAuthError(error)) {
-        setAuthError(message || "Email or password incorrect");
-      } else if (isNetworkError(error)) {
-        setAuthError("Network error. Please check your connection.");
       } else {
-        setAuthError(message || "An error occurred. Please try again.");
+        setAuthError(message);
       }
       stop("signin");
     }

@@ -1,6 +1,6 @@
 import React from "react";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "tamagui";
 
 interface AvatarWithInitialsProps {
@@ -40,6 +40,10 @@ export function AvatarWithInitials({
   style,
 }: AvatarWithInitialsProps) {
   const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [uri]);
 
   const isValidUri = uri && uri.trim() && !failedUris.includes(uri) && !imageError;
 

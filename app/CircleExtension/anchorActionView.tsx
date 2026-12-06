@@ -1,8 +1,8 @@
 import AnchorActionContent from "@/components/circles/AnchorActionContent";
 import { saveAnchorRef, saveAnchorText } from "@/utils/anchorRef";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect } from "react";
+import { BackHandler, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCircleMembership } from "@/hooks/useCircles";
 import { useRequireCircleMembership } from "@/hooks/useRequireCircleMembership";
@@ -27,6 +27,29 @@ export default function AnchorActionView() {
     circleId || "",
     isJoined,
   );
+
+  const handleClose = useCallback(() => {
+    if (circleId) {
+      router.dismissTo({ pathname: "/circleFeed", params: { id: circleId } });
+    } else {
+      router.dismissTo("/(tabs)/circle");
+    }
+  }, [circleId, router]);
+
+  // Hardware/device back should go one step back like a normal back button,
+  // not jump to the feed. Fall back to the close target only when there is
+  // no navigation history (e.g. cold-start deep link).
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, handleClose]);
 
   const handleActionSelected = (action: string, anchorText?: string) => {
     requireMembership(() => {

@@ -44,6 +44,7 @@ export default function FollowersScreen() {
               <FollowUserRow 
                 id={item.id} 
                 username={item.username} 
+                displayName={item.displayName}
                 avatarUrl={item.avatarUrl} 
                 isFollowing={item.isFollowing}
                 isFollowedBy={item.isFollowedBy}

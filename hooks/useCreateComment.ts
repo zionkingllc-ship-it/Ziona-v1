@@ -41,6 +41,7 @@ export function useCreateComment() {
         user: {
           id: user.id,
           username: user.username,
+          displayName: user.displayName || user.fullName || user.username,
           avatarUrl: user.avatarUrl,
         },
         stats: {

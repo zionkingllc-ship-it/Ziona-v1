@@ -5,8 +5,9 @@ import CountdownTimer from "@/components/ui/CountdownTimer";
 import { getGradientColors } from "@/lib/anchorUtils";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  BackHandler,
   Dimensions,
   Pressable,
   ScrollView,
@@ -135,6 +136,21 @@ export default function AnchorTextView() {
     }
   }, [source, circleId, router]);
 
+  // Hardware/device back should go one step back like a normal back button,
+  // not jump to the feed. Fall back to the close target only when there is
+  // no navigation history (e.g. cold-start deep link).
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, handleClose]);
+
   const doActionSelected = async (action: string, anchorText?: string) => {
     const tempId = `tempAnchor_${Date.now()}`;
     await saveAnchorRef(tempId, {
@@ -154,11 +170,13 @@ export default function AnchorTextView() {
 
     const qs = new URLSearchParams({
       action,
-      text: anchorText || "",
+      text: anchorText || bibleText || bibleReference || "",
       anchorRefId: tempId,
       fromScreen: "circleFeed",
       anchorType: anchorImage ? "image" : "text",
       anchorImage: anchorImage || "",
+      bibleReference: bibleReference || "",
+      bibleText: bibleText || "",
       anchorColors: colors || "",
       ...(circleId ? { circleId } : {}),
       source: "suggestion",
