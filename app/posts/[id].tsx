@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   View,
   ScrollView,
@@ -11,8 +11,10 @@ import {
   TextInput,
   Pressable,
   RefreshControl,
+  BackHandler,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useRequireCircleMembership } from "@/hooks/useRequireCircleMembership";
 import { useCircleMembership } from "@/hooks/useCircles";
@@ -37,6 +39,7 @@ import { CircleCommentItem } from "@/components/circles/CircleCommentItem";
 import { MentionSuggestions } from "@/components/comments/MentionSuggestions";
 import AnchorHtmlText from "@/components/circles/AnchorHtmlText";
 import type { MentionUser } from "@/components/comments/MentionSuggestions";
+import { fetchCirclePost } from "@/services/graphQL/queries/circles";
 
 const formatDate = (dateString?: string): string => {
   if (!dateString) return "";
@@ -49,6 +52,29 @@ const FALLBACK_ANCHOR_IMAGE = require("@/assets/images/anchorBgImage.jpg");
 
 export default function CirclePostDetailScreen() {
   const router = useRouter();
+
+  // Handle back navigation: go back if history exists, otherwise fall back to feed
+  const handleBackPress = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/(tabs)/feed");
+  }, [router]);
+
+  // Hardware/device back should go one step back like a normal back button,
+  // not exit the app. Fall back to the feed only when there is no history.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (router.canGoBack()) return false;
+        handleBackPress();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [router, handleBackPress]),
+  );
+
   const { requireAuth } = useRequireAuth();
   const {
     postId,
@@ -67,6 +93,9 @@ export default function CirclePostDetailScreen() {
     anchorContent,
     anchorMediaUrl,
     anchorBackgroundImage,
+    // Notification params
+    openComments,
+    commentId,
   } = useLocalSearchParams<{
     postId?: string;
     circleId?: string;
@@ -84,9 +113,54 @@ export default function CirclePostDetailScreen() {
     anchorContent?: string;
     anchorMediaUrl?: string;
     anchorBackgroundImage?: string;
+    // Notification params
+    openComments?: string;
+    commentId?: string;
   }>();
 
-  const isVideo = !!postMediaUrl && /\.(mp4|mov|avi|webm|mkv)(\?|$)/i.test(postMediaUrl);
+  // State for fetching post data when not provided via navigation params
+  // (e.g., when navigating from a notification that only provides postId/circleId)
+  const [fetchedPost, setFetchedPost] = useState<any | null>(null);
+
+  // Fetch post data from server if not provided via navigation params
+  useEffect(() => {
+    if (postId && !postText && !postImage && !postMediaUrl) {
+      fetchCirclePost(postId)
+        .then((post) => {
+          if (post) setFetchedPost(post);
+        })
+        .catch(() => {
+          console.warn("[post] failed to fetch circle post", postId);
+        });
+    }
+  }, [postId, postText, postImage, postMediaUrl]);
+
+  // Helper to get post data from either navigation params or fetched data
+  const getPostText = () => postText || fetchedPost?.text;
+  const getPostImage = () => postImage || fetchedPost?.media?.[0]?.url || fetchedPost?.mediaUrl;
+  const getPostMediaUrl = () => postMediaUrl || fetchedPost?.media?.[0]?.url || fetchedPost?.mediaUrl;
+  const getUserName = () => userName || fetchedPost?.user?.displayName || fetchedPost?.user?.name || fetchedPost?.user?.username;
+  const getUserAvatar = () => userAvatar || fetchedPost?.user?.avatar || fetchedPost?.user?.avatarUrl;
+  const getPostCreatedAt = () => postCreatedAt || fetchedPost?.createdAt;
+  const getPostLikes = () => postLikes || String(fetchedPost?.likesCount || 0);
+  const getPostLiked = () => postLiked || (fetchedPost?.viewerState?.liked ? "1" : "0");
+  const getPostComments = () => postComments || String(fetchedPost?.commentsCount || 0);
+  const getAnchorType = () => anchorType || fetchedPost?.anchorReference?.anchorType;
+  const getAnchorTitle = () => anchorTitle || fetchedPost?.anchorReference?.title;
+  const getAnchorContent = () => anchorContent || fetchedPost?.anchorReference?.content;
+  const getAnchorMediaUrl = () => anchorMediaUrl || fetchedPost?.anchorReference?.mediaUrl;
+  const getAnchorBackgroundImage = () => anchorBackgroundImage || fetchedPost?.anchorReference?.backgroundImage;
+
+  const postTextEffective = getPostText();
+  const postImageEffective = getPostImage();
+  const postMediaUrlEffective = getPostMediaUrl();
+  const userNameEffective = getUserName();
+  const userAvatarEffective = getUserAvatar();
+  const postCreatedAtEffective = getPostCreatedAt();
+  const postLikesEffective = getPostLikes();
+  const postLikedEffective = getPostLiked();
+  const postCommentsEffective = getPostComments();
+  const isVideoEffective = !!postMediaUrlEffective && /\.(mp4|mov|avi|webm|mkv)(\?|$)/i.test(postMediaUrlEffective);
 
   const [commentText, setCommentText] = useState("");
   const [commentImage, setCommentImage] = useState<string | null>(null);
@@ -104,6 +178,34 @@ export default function CirclePostDetailScreen() {
   const { data: myProfile } = useUserProfile(currentUser?.id);
   const myAvatarUrl = cleanAvatarUrl(myProfile?.avatarUrl ?? currentUser?.avatarUrl);
   const { isJoined } = useCircleMembership(circleId || "");
+
+  // Refs for scrolling to comments/comment
+  const scrollViewRef = useRef<ScrollView>(null);
+  const commentsSectionRef = useRef<View>(null);
+  const highlightedCommentId = useRef<string | null>(null);
+
+  // Handle opening comments from notification (openComments=1) and highlighting specific comment
+  useEffect(() => {
+    if (openComments === "1") {
+      // Small delay to allow comments to render
+      setTimeout(() => {
+        commentsSectionRef.current?.measureInWindow((x, y, width, height) => {
+          scrollViewRef.current?.scrollTo({
+            y: height,
+            animated: true,
+          });
+        });
+      }, 100);
+    }
+  }, [openComments]);
+
+  // Highlight specific comment when commentId is provided (from notification)
+  useEffect(() => {
+    if (commentId) {
+      highlightedCommentId.current = commentId;
+    }
+  }, [commentId]);
+
   const { requireMembership, MembershipModal, isAuthenticated } =
     useRequireCircleMembership(circleId || "", isJoined);
 
@@ -134,8 +236,8 @@ export default function CirclePostDetailScreen() {
 
   const { isLiked, likeCount, handleToggleLike, togglingLike } = useCirclePostLike(
     postId || "",
-    postLiked === "1",
-    Number(postLikes) || 0,
+    postLikedEffective === "1",
+    Number(postLikesEffective) || 0,
   );
 
   const {
@@ -217,11 +319,13 @@ export default function CirclePostDetailScreen() {
   };
 
   const handleAnchorMediaTap = () => {
-    if (anchorType === "video" && anchorMediaUrl) {
-      const path = `/circleVideoViewer?video=${encodeURIComponent(anchorMediaUrl)}`;
+    const effectiveAnchorType = getAnchorType();
+    const effectiveAnchorMediaUrl = getAnchorMediaUrl();
+    if (effectiveAnchorType === "video" && effectiveAnchorMediaUrl) {
+      const path = `/circleVideoViewer?video=${encodeURIComponent(effectiveAnchorMediaUrl)}`;
       router.push(path as any);
-    } else if (anchorType === "image" && anchorMediaUrl) {
-      const path = `/circleImageViewer?image=${encodeURIComponent(anchorMediaUrl)}`;
+    } else if (effectiveAnchorType === "image" && effectiveAnchorMediaUrl) {
+      const path = `/circleImageViewer?image=${encodeURIComponent(effectiveAnchorMediaUrl)}`;
       router.push(path as any);
     }
   };
@@ -250,40 +354,40 @@ export default function CirclePostDetailScreen() {
         behavior={keyboardBehavior()}
         style={{ flex: 1 }}
       >
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}
+        <ScrollView ref={scrollViewRef} style={styles.scrollView} showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
           <YStack padding="$3" gap="$3">
             <XStack alignItems="center" gap="$2">
               <AvatarWithInitials
-                uri={userAvatar}
-                name={userName}
+                uri={userAvatarEffective}
+                name={userNameEffective}
                 size={40}
                 failedUris={failedAvatarUrls}
                 setFailedUris={setFailedAvatarUrls}
               />
               <YStack gap={2}>
                 <Text fontSize={14} fontWeight="600">
-                  {userName}
+                  {userNameEffective}
                 </Text>
                 <Text fontSize={12} color="#888">
-                  {formatDate(postCreatedAt)}
+                  {formatDate(postCreatedAtEffective)}
                 </Text>
               </YStack>
             </XStack>
 
-            {postText && (
+            {postTextEffective && (
               <Text fontSize={14} color="#333" lineHeight={20}>
-                {postText}
+                {postTextEffective}
               </Text>
             )}
 
-            {isVideo && postMediaUrl && (
-              <Pressable onPress={() => router.push({ pathname: "/postVideoViewer", params: { video: postMediaUrl } })}>
+            {isVideoEffective && postMediaUrlEffective && (
+              <Pressable onPress={() => router.push({ pathname: "/postVideoViewer", params: { video: postMediaUrlEffective } })}>
                 <View style={{ height: 200, borderRadius: 12, backgroundColor: "#000", justifyContent: "center", alignItems: "center", overflow: "hidden" }}>
-                  {(postImage || postMediaUrl) && !videoThumbError ? (
+                  {(postImageEffective || postMediaUrlEffective) && !videoThumbError ? (
                     <>
-                      <ExpoImage source={{ uri: postImage || postMediaUrl }} style={{ width: "100%", height: 200 }} contentFit="cover" onError={() => setVideoThumbError(true)} />
+                      <ExpoImage source={{ uri: postImageEffective || postMediaUrlEffective }} style={{ width: "100%", height: 200 }} contentFit="cover" onError={() => setVideoThumbError(true)} />
                       <View style={{ position: "absolute", width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center" }}>
                         <Ionicons name="play" size={26} color="#FFF" />
                       </View>
@@ -298,61 +402,61 @@ export default function CirclePostDetailScreen() {
               </Pressable>
             )}
 
-            {!isVideo && (postImage || postMediaUrl) && !postImageError && (
-              <Pressable onPress={() => router.push({ pathname: "/circleImageViewer", params: { image: postImage || postMediaUrl } })}>
+            {!isVideoEffective && (postImageEffective || postMediaUrlEffective) && !postImageError && (
+              <Pressable onPress={() => router.push({ pathname: "/circleImageViewer", params: { image: postImageEffective || postMediaUrlEffective } })}>
                 <ExpoImage
-                  source={{ uri: postImage || postMediaUrl }}
+                  source={{ uri: postImageEffective || postMediaUrlEffective }}
                   style={{ width: "100%", height: 200, borderRadius: 12 }}
                   contentFit="cover"
                   onError={() => setPostImageError(true)}
                 />
               </Pressable>
             )}
-            {!isVideo && (postImage || postMediaUrl) && postImageError && (
+            {!isVideoEffective && (postImageEffective || postMediaUrlEffective) && postImageError && (
               <View style={{ height: 200, borderRadius: 12, backgroundColor: "#F0F0F0", justifyContent: "center", alignItems: "center" }}>
                 <Ionicons name="image-outline" size={40} color="#999" />
                 <Text fontFamily="$body" fontSize={13} color="#999" marginTop={4}>Image unavailable</Text>
               </View>
             )}
 
-            {anchorType && (
+            {getAnchorType() && (
               <View style={{ paddingLeft: 50 }}>
-              {(anchorContent || anchorTitle) ? (
+              {(getAnchorContent() || getAnchorTitle()) ? (
                 <Pressable onPress={() => handleAnchorMediaTap()} style={{ width: "100%", alignSelf: "stretch" }}>
                   <View style={{ width: "100%", alignSelf: "stretch", height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, padding: 12, justifyContent: "center", overflow: "hidden" }}>
                     <ExpoImage
-                      source={anchorBackgroundImage ? { uri: anchorBackgroundImage } : FALLBACK_ANCHOR_IMAGE}
+                      source={getAnchorBackgroundImage() ? { uri: getAnchorBackgroundImage() } : FALLBACK_ANCHOR_IMAGE}
                       style={StyleSheet.absoluteFillObject}
                       contentFit="cover"
                     />
                     <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "rgba(0,0,0,0.5)" }]} />
-                    {anchorTitle && (
+                    {getAnchorTitle() && (
                       <Text fontFamily="$body" fontSize={11} color="rgba(255,255,255,0.6)" marginBottom={4}>
-                        From {anchorTitle}
+                        From {getAnchorTitle()}
                       </Text>
                     )}
                     <AnchorHtmlText
-                      html={anchorContent || anchorTitle || ""}
+                      html={getAnchorContent() || getAnchorTitle() || ""}
                       contentWidth={Dimensions.get("window").width - 48}
                       numberOfLines={2}
                       baseStyle={{ color: "#F2EDF4", fontSize: 13, lineHeight: 18 }}
                     />
                   </View>
                 </Pressable>
-              ) : anchorType === "image" && anchorMediaUrl && !anchorImageError ? (
+              ) : getAnchorType() === "image" && getAnchorMediaUrl() && !anchorImageError ? (
                 <Pressable onPress={() => handleAnchorMediaTap()}>
                   <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, overflow: "hidden", marginTop: 6 }}>
-                    <ExpoImage source={{ uri: anchorMediaUrl }} style={{ width: "100%", height: "100%", borderRadius: 12 }} contentFit="cover" onError={() => setAnchorImageError(true)} />
+                    <ExpoImage source={{ uri: getAnchorMediaUrl() }} style={{ width: "100%", height: "100%", borderRadius: 12 }} contentFit="cover" onError={() => setAnchorImageError(true)} />
                   </View>
                 </Pressable>
-              ) : anchorType === "image" && anchorMediaUrl && anchorImageError ? (
+              ) : getAnchorType() === "image" && getAnchorMediaUrl() && anchorImageError ? (
                 <Pressable onPress={() => handleAnchorMediaTap()}>
                   <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, backgroundColor: "#0B0F2F", justifyContent: "center", alignItems: "center" }}>
                     <Ionicons name="image-outline" size={28} color="#FFF" />
                     <Text fontFamily="$body" color="#FFF" fontSize={11} marginTop={2}>Image unavailable</Text>
                   </View>
                 </Pressable>
-              ) : anchorType === "video" && anchorMediaUrl ? (
+              ) : getAnchorType() === "video" && getAnchorMediaUrl() ? (
                 <Pressable onPress={() => handleAnchorMediaTap()}>
                   <View style={{ height: 54, minHeight: 54, maxHeight: 54, borderRadius: 12, marginTop: 6, backgroundColor: "#000", justifyContent: "center", alignItems: "center", gap: 6 }}>
                     <Ionicons name="videocam" size={24} color="#FFF" />
@@ -379,13 +483,13 @@ export default function CirclePostDetailScreen() {
               <XStack alignItems="center" gap="$1">
                 <Ionicons name="chatbubble-outline" size={16} color="#666" />
                 <Text fontSize={12} color="#666">
-                  {postComments} {Number(postComments) === 1 ? "comment" : "comments"}
+                  {postCommentsEffective} {Number(postCommentsEffective) === 1 ? "comment" : "comments"}
                 </Text>
               </XStack>
             </XStack>
           </YStack>
 
-          <YStack paddingHorizontal="$3" paddingVertical="$2" borderTopWidth={1} borderTopColor="#EEE">
+          <YStack paddingHorizontal="$3" paddingVertical="$2" borderTopWidth={1} borderTopColor="#EEE" ref={commentsSectionRef}>
             <Text fontSize={14} fontWeight="600" color="#333">
               Comments
             </Text>
